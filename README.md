@@ -1,7 +1,7 @@
 # Example Project
 
 A minimal Python project: a small library, a CLI, and tests.
-
+This part is my line.
 ## Layout
 
 ```
