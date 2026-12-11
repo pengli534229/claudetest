@@ -1,0 +1,19 @@
+[project]
+name = "example-project"
+version = "0.1.0"
+description = "A small example Python project."
+readme = "README.md"
+requires-python = ">=3.9"
+
+[project.scripts]
+example-project = "example_project.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
