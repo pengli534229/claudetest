@@ -410,3 +410,38 @@ IDD with the cap; (c) drop the soft-detector claim. Open: EP floor at rho = 0.5.
   0.5 / 4.05 / 8.3 dB (rho 0 / 0.5 / 0.7) vs 0.6 / 4.2 / 9.6 dB unclipped. The fixed EP sits
   between K-best 16 and K-best 64 at rho 0, and ~0.2 / 1.1 dB behind K-best 16 at rho 0.5 / 0.7.
   Use clip 8 for EP in every further comparison; the conclusions on GL-SIC are unchanged.
+
+### Decisive hard-output benchmark — GL-SIC vs K-best and FSD (run_hardout, 2026-12-12)
+Uncoded, total-power SNR, new channel per vector, common random numbers, ~300 bit errors per
+point (fewer at the highest SNR), 2e5 vectors max. All detectors on the MMSE-extended QR;
+K-best with MMSE-BLAST ordering, FSD with FSD ordering; multiplications per vector with
+the same counting rules (preprocessing and comparisons/sorting excluded).
+
+| case | best GL-SIC (0.01 cap 2, BLAST order): BER, mean / max mults | K-best 4: BER, mults (fixed) | ML / near-ML ref. |
+|---|---|---|---|
+| 8x8 16-QAM 16 dB | 5.9e-4, 2147 / 9345 | **7.1e-5**, 2560 | 3.8e-5 |
+| 8x8 16-QAM 20 dB | 4.5e-5, 1314 / 9345 | **3.1e-6**, 2560 | 1.6e-7 |
+| 8x8 QPSK 12 dB | 7.6e-5, 786 / 3553 | **2.5e-5**, 1168 | 2.4e-5 |
+| 8x8 QPSK 16 dB | 1.6e-6, 738 / 3337 | **0 (of 1.6e6 bits)**, 1168 | 0 |
+| 4x4 QPSK 12 / 16 dB | = ML (6.6e-4 / 1.6e-5), 267 / 1073 | = ML, 368 | 6.1e-4 / 1.6e-5 |
+| 4x4 QPSK 20 dB | 3.8e-6, 242 / 685 | 0, 368 | 0 |
+
+* **K-best 4 (MMSE-BLAST) is near-ML everywhere** and beats the best GL-SIC by 3–15x in BER
+  in every 8x8 case, at a mean cost within -33 % / +20 % of GL-SIC and a 1.4–3.6x lower
+  (and fixed) worst case. FSD nf=1 is also better than GL-SIC at 8x8 16-QAM (3.3e-4 at
+  8752 fixed) but K-best 4 dominates FSD as well.
+* GL-SIC's only edge: 4x4 QPSK, where it matches ML at 12/16 dB with ~30 % lower mean cost
+  than K-best 4 (244–267 vs 368) — but a 3x higher worst case and a gap at 20 dB.
+* MMSE (V-BLAST) ordering helps GL-SIC a lot (3–5x lower BER than the paper's column-norm
+  ordering at equal cost); the cap again costs nothing.
+* Caveat: sorting/comparison cost is not counted; it favours K-best slightly (64 candidates
+  sorted per layer at 16-QAM), not enough to change the ranking.
+
+### Decision point
+**No-go for a hard-output letter.** With the coded results (S1/S2), GL-SIC is dominated by
+soft K-best in every tested setting, and by small-list MMSE-ordered K-best for hard output.
+The detector track does not support a publication. Remaining assets: (1) the verified
+corrections to the 2011 paper (needs the co-authors); (2) the EP finding (confidently wrong
+LLRs in correlated channels, fixed by LLR clipping; literature check needed before any
+novelty claim); (3) the validated benchmark chain (NR LDPC, IDD, EP / K-best / FSD with
+exactness checks) for future work.
