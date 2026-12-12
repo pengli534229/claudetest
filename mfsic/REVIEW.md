@@ -333,3 +333,49 @@ keep the SIC decision). Worst case in closed form (`glsic_wc`): MF on layers 1..
   < 1 % above the waterfall.
 * Hardware reading: fixed budget = SIC pass + 2 MF engines' worth of completions per vector;
   the posterior gate decides where to spend them.
+
+### Coded benchmarks S1 / S2 — results (glsic2 runs, 2026-12-12; first runs died with the tunnel)
+**S1** (NR LDPC BG2 rate 1/2, 8x8 16-QAM, single pass, RB-wise block fading; 128–1504 frames
+x 8 codewords per point). Approximate Eb/N0 [dB] at FER = 1e-2 (interpolated):
+
+| detector | rho 0 | rho 0.5 | rho 0.7 | mean mults/vector (rho 0, 2 dB) |
+|---|---|---|---|---|
+| EP T=5 | 0.6 | 4.9 (**floor ~1e-3, rising with SNR**) | > 9 | 30.3k |
+| K-best 64 / 32 / 16 | 0.6 / 0.9 / 1.3 | 3.5 / 3.7 / 3.9 | 6.3 / 6.6 / 7.0 | 32.9k / 17.2k / 9.3k |
+| GL-SIC 0.05 | 1.8 | 5.2 | > 9 | 21.7k (max 30.3k) |
+| GL-SIC 0.05 cap 2 | 2.1 | 5.6 | > 9 | 14.7k (max 15.0k) |
+| LMMSE | 2.2 | 6.0 | > 9 | 0.8k |
+| MMSE-SIC (hard cancel.) | 5.3 | > 9 | > 9 | 1.1k |
+
+(rho 0.7 extension to 10–14 dB running: `run_bench_ext.cmd`. Preprocessing (QR / LMMSE
+inverse per RB) excluded for all but EP, whose per-vector inversions are included.)
+* GL-SIC is ~1.2–1.3 dB behind soft K-best 64 and 0.5 dB behind K-best 16, which costs
+  less. In the 16-QAM waterfall region most layers trigger, so the gate saves little; the cap
+  costs ~0.3–0.4 dB here (unlike the uncoded case).
+* **EP floor at rho = 0.5** (3.3e-4 at 6 dB -> 1.8e-3 at 9 dB): likely instability of this EP
+  implementation in correlated channels (damping / variance floor / negative-precision
+  handling). Must be fixed or explained before EP is used as a published baseline.
+
+**S2** (paper IDD set-up, K = 8 QPSK, 204 frames per point, 720 at 1 dB). BER:
+
+| | it1 0 dB | it2 -3 dB | it4 -3 dB | mults/vector it1 / it2 (-3 dB) |
+|---|---|---|---|---|
+| MMSE-PIC | 1.2e-2 | 3.3e-3 | 9.5e-4 | 3925 / 3925 |
+| paper-gate list + PIC | 5.7e-4 | 3.3e-3 | 9.9e-4 | — / 3925 |
+| GL-SIC + PIC (cap 2) | 4.8e-4 (5.5e-4) | 3.0e-3 (3.3e-3) | 9.7e-4 (9.4e-4) | 7558 (6027) / 3925 |
+| GL-SIC prior-aware (cap 2) | 4.8e-4 (5.5e-4) | 2.0e-3 (2.2e-3) | 9.7e-4 (9.5e-4) | 7558 (6027) / 4245 |
+| EP T=3 | 4.8e-4 | 1.4e-3 | 9.3e-4 | 19200 / 19200 |
+| K-best 16 | **1.7e-4** | **1.4e-3** | 9.5e-4 | **3616 / 3616** |
+| single-user bound | 1.6e-5 | 9.2e-4 | 9.2e-4 | |
+
+* All receivers reach the single-user bound by iteration 4. Prior-aware GL-SIC closes part of
+  the it2 gap (2.0e-3 vs 3.0e-3 for GL-SIC + PIC) but K-best 16 is better in it1 and it2 at
+  half the cost.
+
+### Go/no-go (provisional)
+**No-go for GL-SIC as a soft-output detector**: soft K-best dominates it in S1 and S2
+(better FER/BER at equal or lower cost). GL-SIC's demonstrated strength is hard-output /
+uncoded detection: near-ML BER at near-SIC mean cost with a bounded worst case (cap 2 free).
+Options for the letter: (a) reposition as a low-complexity hard-output detector benchmarked
+against K-best/FSD on BER vs mean and worst-case complexity; (b) narrow to QPSK/low-order
+IDD with the cap; (c) drop the soft-detector claim. Open: EP floor at rho = 0.5.
