@@ -44,6 +44,39 @@ Measured (run_orig.m, 5e4 vectors/point, QPSK, N_R = 4, total-power SNR):
 | K=5, 12 dB | 5.7e-3 | 4.0e-3 | 1.6e-2 | 2.9e-3 | 1.9e-3 |
 | K=6, 12 dB | 2.7e-2 | 1.5e-2 | 9.3e-2 | 1.5e-2 | 7.0e-3 |
 
+
+### Simulation drivers (Drive folder 1-a2bU…, 2009–2012 uncoded MF-SIC-SA project)
+Files reviewed: QPSK/Perf_MFSICSA.m + MCVBLAST_rd.m, QAM/Perf_MFSICSA.m + MFSICSA.m,
+QAM 2/MFSICSAC_QAM.m, QPSK SE/Perf.m + MFSICSA.m, PHD/Simulation/Simulate.m, and the
+per-folder mapper/Slicer/shadow/supermut. No IDD driver is in this upload.
+11. **SNR definition confirmed**: QAM/MFSICSA.m uses
+    `sigma_n = sqrt(N_T/(snr*Mod_type))`, i.e. sigma^2 = K/(log2 M * Eb/N0) (total
+    transmit power = K, Eb/N0 per bit of the whole vector). Simulate.m does the same via
+    `awgn(H*Tx, EbNo + 10log10(modOrd))`. The early QPSK script uses
+    `sqrt(N_T/snr)` (no log2 M, marked "CAUTIONS") — a 3 dB different axis; make sure
+    every published curve used the same convention.
+12. **Quasi-static block fading**: one channel H (and one ordering + filter set) per
+    frame of 200–300 symbol vectors; stopping rule counts bit errors, which arrive in
+    bursts per bad channel. Effective sample size is the number of frames, so the
+    confidence intervals at low BER are wider than the bit count suggests. This also
+    explains the low FLOPS/symbol figure in the paper: filter computation is amortised
+    over the frame (fair only if the FSD's preprocessing is amortised the same way).
+13. The stale-pool bug (item 1) is present in every MF-SIC version, from 2009
+    (MCVBLAST_rd.m) to 2011 (MFSIC.m).
+14. The SAC changed over time: the 2010 QPSK shadow.m flags symbols *close to the
+    decision boundary* (|Re| < d or |Im| < d), a proper reliability test for QPSK
+    (QPSK LLR ∝ distance to the boundary); the 2011 version (and the paper) flags symbols
+    *far from the nearest point* (> d), a different region.
+15. 16-QAM mapper is unit energy (/sqrt(10)) and the slicer is the plain nearest-point
+    slicer on the biased MMSE output (no division by w^H h), confirming item 1c.
+16. Folders use different modulation codes (QPSK folder: 0/1/2/3; QAM folder: 1/2/4/6 =
+    log2 M); each folder is internally consistent, but mixing files across folders would
+    silently select the wrong constellation.
+17. On ZF vs MMSE: the published Fig. 2 MB curve (K=4: ≈6e-4, better than MF-SIC) matches
+    MB with MMSE filters (5.0e-4 to 5.9e-4), not the uploaded ZF filter_mmse.m (1.6e-3);
+    ZF is also singular for the overloaded K > 4 points. So ZF was probably used for other
+    curves/baselines, but the published MB curves look MMSE.
+
 ### IDD-side observations
 5. SPIC_detector_ptp.m (iteration 1) calls `MFSIC_detector` (SAC commented out → MF on
    every layer, d = 0.517 unused) and converts its *soft* outputs z (pre-MF) to LLRs:
