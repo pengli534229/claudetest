@@ -72,4 +72,34 @@ for f = 1:20
 end
 fprintf('T4  max |LLR_glsic - LLR_idd_iter1(list)| = %.1e\n', emax);
 if emax > 1e-6, fail = fail + 1; fprintf('    FAIL\n'); end
+% ---- T5: trigger cap -----------------------------------------------------------
+%  cap respected; nmul <= glsic_wc; bound attained with MF forced on (th = 0, low SNR);
+%  cap = inf identical to no cap (with and without priors)
+for c = 1:2
+    if c == 1, md = 'qpsk'; N = 4; K = 4; M = 4; else, md = '16qam'; N = 8; K = 8; M = 8; end
+    [A, bits] = mf_const(md); Ca = numel(A); B = log2(Ca);
+    for cap = [0 1 2 3 inf]
+        viol = 0; over = 0; mx = 0; neq = 0;
+        for t = 1:min(nv, 5000)
+            s2 = K / (B * 10^(randi(rs, [-5 25]) / 10));
+            H = (randn(rs, N, K) + 1j * randn(rs, N, K)) / sqrt(2);
+            r = H * A(randi(rs, Ca, K, 1)) + sqrt(s2 / 2) * (randn(rs, N, 1) + 1j * randn(rs, N, 1));
+            P = glsic_prep(H, s2);
+            lp = []; if rem(t, 2) == 0, lp = (randn(rs, K, B) * (1 - 2 * bits).') / 2; end
+            [s1, X1, m1, tr, nm] = glsic(r, P, A, M, 0.05, 'post', lp, cap);
+            viol = viol + (sum(tr) > cap);
+            over = over + (nm > glsic_wc(N, K, Ca, M, cap, ~isempty(lp), 'post'));
+            if isinf(cap)
+                [s0, X0, m0] = glsic(r, P, A, M, 0.05, 'post', lp);
+                neq = neq + ~(isequal(s0, s1) && isequal(X0, X1) && isequal(m0, m1));
+            end
+            [~, ~, ~, ~, nm0] = glsic(r, P, A, M, 0, 'post', [], cap);   % forced MF
+            mx = max(mx, nm0);
+        end
+        wc = glsic_wc(N, K, Ca, M, cap, false, 'post');
+        fprintf('T5  %-5s %dx%d M=%d cap=%g: cap violations %d, above bound %d, forced-MF max %d / bound %d, cap=inf vs none differ %d\n', ...
+            md, N, K, M, cap, viol, over, mx, wc, neq);
+        if viol || over || neq || mx ~= wc, fail = fail + 1; fprintf('    FAIL\n'); end
+    end
+end
 fprintf('%d test(s) failed\n', fail);

@@ -1,4 +1,4 @@
-function [s, X, met, trig, nmul] = glsic(r, P, A, M, th, sac, lp)
+function [s, X, met, trig, nmul, nskip] = glsic(r, P, A, M, th, sac, lp, cap)
 % Gated list SIC (GL-SIC): QR-domain MF-SIC with a reliability gate, returning every
 % completed candidate so that soft output can be formed (glsic_llr.m).
 %   r   : N x 1 received vector;  P : glsic_prep(Ho, s2)  (Ho in detection order)
@@ -14,6 +14,9 @@ function [s, X, met, trig, nmul] = glsic(r, P, A, M, th, sac, lp)
 %         and the prior hard-decision vector argmax lp is added to the list
 %         (the gate is always the posterior one when lp is given).
 %         Omitted or empty: the original channel-only algorithm, unchanged.
+%   cap : optional maximum number of layers per vector that may run MF (default inf).
+%         The first `cap` layers that fail the gate get MF; later unreliable layers
+%         keep their SIC decision.  Bounds the worst case, see glsic_wc.m.
 % Outputs (all in layer order):
 %   s    : K x 1 decision (best metric over the candidates tried)
 %   X    : K x C completed candidates (every MF candidate, s, and with lp the prior
@@ -23,10 +26,13 @@ function [s, X, met, trig, nmul] = glsic(r, P, A, M, th, sac, lp)
 %   trig : K x 1 logical, layer triggered MF
 %   nmul : real multiplications for this vector (complex mult = 4, |.|^2 = 2);
 %          preprocessing (glsic_prep) not included.
+%   nskip: number of layers that failed the gate but were skipped by the cap.
 % Without lp and with sac = 'post' the decisions equal
 % mfsic_core(r,Ho,W,g,A,M,th,'post',false).
 if nargin < 6 || isempty(sac), sac = 'post'; end
 usep = nargin >= 7 && ~isempty(lp);
+if nargin < 8 || isempty(cap), cap = inf; end
+nskip = 0;
 K = P.K; L = P.L; Ca = numel(A);
 y = P.Qh * r; nmul = 4 * P.N * K;
 s = zeros(K, 1); si = zeros(K, 1); trig = false(K, 1);
@@ -41,7 +47,8 @@ for k = 1:K
     else
         dk = sqrt(-sc(i0));
     end
-    if M > 1 && dk > th
+    if M > 1 && dk > th && sum(trig) >= cap, nskip = nskip + 1; end
+    if M > 1 && dk > th && sum(trig) < cap
         trig(k) = true;
         [~, ci] = sort(sc, 'descend'); ci = ci(1:M);  % list contains the layer decision
         best = inf; bk = i0;
