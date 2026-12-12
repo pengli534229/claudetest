@@ -77,6 +77,41 @@ for K in (4, 6):
                  {"distance, unbiased u": dict(c=2), "posterior P(error) (new)": dict(c=1)}))
         # colour 1 = orange to separate new from paper
 
+idd_path = mdir / "results_idd.json"
+idd_tbl = ""
+if idd_path.exists():
+    idd = json.loads(idd_path.read_text())
+    for r in idd:
+        r["label"] = f"{r['det']} it{r['iter']}"
+    NI = max(r["iter"] for r in idd)
+    sty = {"SC": dict(c=0), "SC (2010 code)": dict(c=0, dash=1), "SIC-SC": dict(c=2),
+           "MF-SIC-SC (fixed)": dict(c=1), "MF-SIC-SC (2010 code)": dict(c=1, dash=1),
+           "MF-SIC list-LLR + SC (new)": dict(c=6), "Single-user bound": dict(c=7)}
+    def iddser(dets, it):
+        return series(idd, [f"{d} it{it}" for d in dets], "ebn0",
+                      {f"{d} it{it}": dict(sty[d], name=d) for d in dets})
+    ch["idd1"] = dict(x="Eb/N0 per user per receive antenna (dB)", y="BER", logy=True,
+                      s=iddser(["SC", "SIC-SC", "MF-SIC-SC (fixed)", "MF-SIC list-LLR + SC (new)", "Single-user bound"], 1))
+    ch["iddN"] = dict(x="Eb/N0 per user per receive antenna (dB)", y="BER", logy=True,
+                      s=iddser(["SC", "SC (2010 code)", "MF-SIC-SC (fixed)", "MF-SIC-SC (2010 code)",
+                                "MF-SIC list-LLR + SC (new)", "Single-user bound"], NI))
+    e0 = float(sys.argv[4]) if len(sys.argv) > 4 else -2.0
+    its = []
+    for d in ["SC", "SC (2010 code)", "SIC-SC", "MF-SIC-SC (fixed)", "MF-SIC-SC (2010 code)", "MF-SIC list-LLR + SC (new)"]:
+        pts = sorted((r["iter"], r["ber"], r["nerr"]) for r in idd if r["det"] == d and r["ebn0"] == e0)
+        its.append(dict(name=d, c=sty[d]["c"], dash=sty[d].get("dash", 0), pts=[list(p) for p in pts]))
+    ch["iddit"] = dict(x=f"Iteration (Eb/N0 = {e0:g} dB)", y="BER", logy=True, s=its)
+    E = sorted({r["ebn0"] for r in idd})
+    abl = ["SC", "SC (variance bug only)", "SC (scaling bugs only)", "SC (2010 code)"]
+    def b(d, e, it):
+        for r in idd:
+            if r["det"] == d and r["ebn0"] == e and r["iter"] == it:
+                return f"{r['ber']:.1e}" if r["nerr"] else "0"
+        return ""
+    idd_tbl = ("<thead><tr><th>SC variant, iteration " + str(NI) + "</th>" + "".join(f"<th>{e:g} dB</th>" for e in E)
+               + "</tr></thead><tbody>" + "".join("<tr><td>" + d + "</td>" + "".join(f"<td>{b(d, e, NI)}</td>" for e in E) + "</tr>" for d in abl)
+               + "</tbody>")
+
 sac_rows = [r for r in sac if r["label"].endswith("[total]")]
 sac_tbl = "".join(
     f"<tr><td>{r['ebn0']:.0f} dB</td>" + "".join(f"<td>{100 * v:.2f}</td>" for v in r["per_layer"])
@@ -92,7 +127,7 @@ k4 = {lab: g(users, lab, "K", 4) for lab in ["SIC", "MF-SIC M=4", "ML", "MB-MF-S
 
 html = (Path(__file__).with_name("report_template.html").read_text()
         .replace("/*DATA*/", "const CH=" + json.dumps(ch) + ";const PAL=" + json.dumps(PAL) + ";const PALD=" + json.dumps(PALD) + ";")
-        .replace("<!--SAC-->", sac_tbl)
+        .replace("<!--SAC-->", sac_tbl).replace("<!--IDDABL-->", idd_tbl)
         .replace("{SIC4}", f"{k4['SIC']:.1e}").replace("{MF4}", f"{k4['MF-SIC M=4']:.1e}")
         .replace("{ML4}", f"{k4['ML']:.1e}").replace("{MB4}", f"{k4['MB-MF-SIC L=4']:.1e}"))
 out.parent.mkdir(parents=True, exist_ok=True)

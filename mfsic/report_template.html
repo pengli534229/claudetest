@@ -42,8 +42,8 @@ ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
 @media(max-width:600px){table{font-size:13px}svg.ch{height:270px}}
 </style></head><body><main>
 <h1>MF-SIC still holds up; the SNR axis doesn't</h1>
-<p class="lede">A fresh MATLAB and NumPy re-implementation of the 2011 multiple-feedback SIC detector reproduces the published uncoded curves, but only when the noise is scaled by the number of users. That means the "Eb/N0" axis is really total SNR. A posterior-probability reliability test gets the same BER with 2–3× fewer multiple-feedback calls. A QR-domain rewrite is bit-exact. Reading the original 2009–2011 code turned up several bugs, the most serious in the IDD soft-cancellation step.</p>
-<nav class="nav scroll"><a href="#repro">Reproduction</a><a href="#s-axis">SNR axis</a><a href="#sac">Reliability test</a><a href="#s-qam">16-QAM</a><a href="#issues">Paper issues</a><a href="#code">Code bugs</a><a href="#fpga">FPGA</a></nav>
+<p class="lede">A fresh MATLAB and NumPy re-implementation of the 2011 multiple-feedback SIC detector reproduces the published uncoded curves, but only when the noise is scaled by the number of users. That means the "Eb/N0" axis is really total SNR. A posterior-probability reliability test gets the same BER with 2–3× fewer multiple-feedback calls. A QR-domain rewrite is bit-exact. Reading the original 2009–2011 code turned up several bugs, the most serious in the IDD soft-cancellation step: rebuilt correctly, the coded system reaches the single-user bound, and a new list-LLR front end cuts first-iteration BER about 3×.</p>
+<nav class="nav scroll"><a href="#repro">Reproduction</a><a href="#s-axis">SNR axis</a><a href="#sac">Reliability test</a><a href="#s-qam">16-QAM</a><a href="#issues">Paper issues</a><a href="#code">Code bugs</a><a href="#idd">IDD</a><a href="#fpga">FPGA</a></nav>
 
 <div class="kpis">
 <div class="kpi"><b>{SIC4}</b><span>SIC, 4×4 QPSK, 12 dB (paper ≈ 5e-3)</span></div>
@@ -96,7 +96,7 @@ ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
 </ol>
 
 <h2 id="code">Bugs in the original 2009–2011 MATLAB code</h2>
-<p>Measured with the original <code>MFSIC.m</code> / <code>MBMFSIC.m</code> against corrected versions (4×4 QPSK, 5×10<sup>4</sup> vectors per point). The IDD items were found by reading the code; they are not yet measured.</p>
+<p>Measured with the original <code>MFSIC.m</code> / <code>MBMFSIC.m</code> against corrected versions (4×4 QPSK, 5×10<sup>4</sup> vectors per point). The IDD items are measured in the next section.</p>
 <div class="scroll"><table><thead><tr><th>Case</th><th>Original MF-SIC</th><th>Fixed MF-SIC</th><th>Original MB (ZF filter)</th><th>Original MB + MMSE</th><th>Fixed MB</th></tr></thead><tbody>
 <tr><td>K=4, 12 dB</td><td>8.9e-4</td><td>7.7e-4</td><td>1.6e-3</td><td>5.9e-4</td><td>5.0e-4</td></tr>
 <tr><td>K=4, 16 dB</td><td>1.3e-4</td><td>1.3e-4</td><td>2.7e-4</td><td>3.5e-5</td><td>2.3e-5</td></tr>
@@ -112,6 +112,17 @@ ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
 <li><span class="tag">IDD</span> First-iteration LLRs come from the pre-MF filter outputs, so the MF decisions reach the decoder only through cancellation.</li>
 <li><span class="tag">Method</span> Quasi-static channels (one H per 200–1000 symbol vectors) and a fixed information word in the IDD driver; coded and uncoded scripts use different Eb/N0 conventions.</li>
 </ol>
+
+<h2 id="idd">Clean IDD chain: the 2010 bugs cause an error floor; list LLRs win the first iteration</h2>
+<p>Paper Sec. V setup rebuilt from scratch: K = 8 users, N<sub>R</sub> = 8, (7,5)<sub>8</sub> code, 1000 coded bits and 500 QPSK symbols per user, random interleavers, one Rayleigh channel per frame, perfect CSI. The log-MAP decoder matches MATLAB's <code>comm.APPDecoder</code> to 5e-15. Every receiver sees the same frames. The x-axis is Eb/N0 per user per receive antenna. The paper's coded axis is about 13 dB to the right (its single-user curve reaches 1e-5 near 14 dB, ours near 0.5 dB), and the 2010 driver's SNR formula does not explain the gap, so only relative comparisons carry over.</p>
+<div class="two">
+<figure><h3>After iteration 1</h3><div class="leg" id="l-idd1"></div><svg class="ch" id="idd1"></svg><figcaption>The new front end turns the MF-SIC candidate list into max-log LLRs, adding single-bit flips of the best candidate so every bit has a counter-hypothesis. At 0 dB: 5.1e-4, vs 1.5e-3 for MF-SIC-SC and 1.2e-2 for SC.</figcaption><details><summary>Data table</summary><div class="scroll" id="t-idd1"></div></details></figure>
+<figure><h3>After iteration 4</h3><div class="leg" id="l-iddN"></div><svg class="ch" id="iddN"></svg><figcaption>Corrected chains all reach the single-user bound. The 2010-code chains (dashed) floor 30–100× higher at 0–3 dB.</figcaption><details><summary>Data table</summary><div class="scroll" id="t-iddN"></div></details></figure>
+</div>
+<figure><h3>Convergence (paper Fig. 5 analogue)</h3><div class="leg" id="l-iddit"></div><svg class="ch" id="iddit"></svg><figcaption>With correct soft cancellation, SC catches up with MF-SIC-SC by iteration 2, so the paper's "fewer iterations" benefit largely disappears. The list-LLR front end keeps a small lead at iteration 2 (8.5e-4 vs 1.0e-3 for SC at −2 dB).</figcaption><details><summary>Data table</summary><div class="scroll" id="t-iddit"></div></details></figure>
+<h3 style="margin-top:22px">Which 2010 bug matters: SC after the last iteration</h3>
+<div class="scroll"><table><!--IDDABL--></table></div>
+<p class="note">The variance bug (1 − s² instead of 1 − |s|²) causes the floor. The scaling bugs (σ² halved in the filter, biased output demapped with 1/σ) mostly slow convergence at low SNR. With few frame errors above 1 dB (block fading), the high-SNR points are rough. MF-SIC ran on 44% (−4 dB) to 11% (3 dB) of layers.</p>
 
 <h2 id="fpga">FPGA: the QR-domain MF-SIC is bit-exact and avoids K matrix inversions</h2>
 <p>Replace K separate MMSE filters with one MMSE-extended QR, [H; σI]P = QR. Nulling becomes back-substitution, and the selection metric becomes ‖y − Rb‖² − σ²‖b‖², which equals ‖r − Hb‖² up to a constant. Each candidate then costs O(K²) multiply-adds. In simulation it matches the paper's MF-SIC bit for bit for QPSK and 16-QAM (4×4, 8–16 dB).</p>

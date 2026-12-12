@@ -214,3 +214,32 @@ B-Chase detector (Waters & Barry, IEEE TSP 2008) / parallel detection
   sized by the trigger rate (posterior SAC keeps it low); fall back to the
   SIC decision on queue overflow (graceful degradation).
 * Tools on Spectre: Vivado/Vitis HLS 2020.2 (C:\Xilinx) and AMD 2025.2.
+
+## 4. Clean IDD chain — measured (matlab/run_idd.m, 2026-12-12)
+Setup: K = 8, N_R = 8, (7,5)_8 code, 498 info + 2 tail bits -> 1000 coded bits, random
+interleaver per user, 500 QPSK symbols {1, j, -1, -j} (Gray), block Rayleigh fading (one H
+per frame), perfect CSI, log-MAP BCJR (matches comm.APPDecoder to 5e-15). Eb/N0 per user per
+receive antenna, sigma^2 = 1/(0.996 Eb/N0). All receivers on identical frames; 224–2800
+frames per point (results_idd.json).
+
+| BER @ 0 dB             | it 1   | it 2   | it 4   |
+|------------------------|--------|--------|--------|
+| SC                     | 1.2e-2 | 6.1e-5 | 2.2e-5 |
+| SC (2010 code)         | 1.5e-2 | 1.9e-3 | 1.1e-3 |
+| SIC-SC                 | 4.7e-3 | 7.4e-5 | 2.2e-5 |
+| MF-SIC-SC (2010 code)  | 1.7e-3 | 1.3e-3 | 1.1e-3 |
+| MF-SIC-SC (fixed)      | 1.5e-3 | 3.8e-5 | 2.2e-5 |
+| MF-SIC list-LLR (new)  | 5.1e-4 | 3.3e-5 | 2.2e-5 |
+| Single-user bound      | 2.2e-5 |        |        |
+
+* The 2010 SC bugs create an error floor 30–100x above the corrected chain (0–3 dB).
+  Ablation: the variance bug (1 - s.^2) alone gives the floor (4.9e-4 at 0 dB, it 4); the
+  scaling bugs alone mainly slow convergence at low SNR (2.6e-2 vs 3.1e-3 at -4 dB).
+* Corrected, every receiver reaches the single-user bound by iteration 3–4; SC catches up
+  with MF-SIC-SC by iteration 2 (-2 dB: 1.0e-3 vs 1.2e-3), so the paper's "fewer
+  iterations" benefit does not survive the fix.
+* NEW list-LLR front end (max-log over MF-SIC candidates + single-bit flips of the best):
+  ~3x lower first-iteration BER than MF-SIC-SC (5.1e-4 vs 1.5e-3 at 0 dB), small lead at
+  iteration 2. This is where MF-SIC's candidate work pays off in a coded system.
+* Axis: the paper's single-user curve hits 1e-5 near 14 dB vs 0.5 dB here (~13 dB offset);
+  not explained by the 2010 SNR formula, so the published coded axis cannot be mapped.
