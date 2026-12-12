@@ -2,8 +2,10 @@
 
 Source: `MFSIC.tex` / `MFSIC.pdf` (Google Drive folder). No original MATLAB code
 was in the folder; everything here is a fresh NumPy re-implementation
-(`detectors.py`, `run_uncoded.py`), run on Spectre (22 cores) because the
-MATLAB R2021b license on Spectre has expired.
+(`detectors.py`, `run_uncoded.py`), run on Spectre (22 cores). (Update 2026-12-12: the MATLAB R2021b
+license on Spectre works again; Communications, Parallel Computing and 5G Toolbox
+functions run, including nrLDPCEncode/nrLDPCDecode/nrRateMatchLDPC, verified by a
+noiseless round trip with base graph 2. license('test','5G_Toolbox') still returns 0.)
 
 
 ## 0. Findings from the original 2011 MATLAB code (Drive folder 189zEz…)
