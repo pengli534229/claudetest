@@ -4,7 +4,8 @@ function out = idd_frame_s2(rs, s2, NI, V)
 % 500 QPSK symbols {1, j, -1, -j} (Gray), one Rayleigh channel per frame, perfect CSI.
 % Variants V(v): .det1 = front end of iteration 1, .detn = detector of iterations >= 2
 %   'sc'     MMSE-PIC soft cancellation (idd_sc)        'list'   paper-gate MF-SIC list LLRs
-%   'glsic'  GL-SIC list LLRs (posterior gate .th, M=4, a-priori input in iterations >= 2)
+%   'glsic'  GL-SIC list LLRs (posterior gate .th, M=4; priors only enter the LLRs)
+%   'glsicp' GL-SIC with prior-aware candidate generation (glsic.m lp) when priors exist
 %   'ep'     EP (real form, .T iterations, a-priori input)
 %   'kbest'  soft K-best (.Kb survivors, a-priori input)     'su' single-user bound
 K = 8; N = 8; Tinfo = 498; tr = poly2trellis(3, [7 5]);
@@ -56,8 +57,12 @@ out = struct('err', err, 'fe', fe, 'trig', trig, 'mul', mul);
                         case 'kbest'
                             [Lo, ~, m] = det_kbest(R(:, t), Pq, A, Bm, La(ord, :), Vv.Kb, 8);
                             Le = zeros(K, 2); Le(ord, :) = Lo;
-                        case 'glsic'
-                            [~, Xc, met, tg, m] = glsic(R(:, t), Pq, A, 4, Vv.th, 'post');
+                        case {'glsic', 'glsicp'}
+                            lpr = [];                    % prior-aware list once priors exist
+                            if strcmp(d, 'glsicp') && any(La(:))
+                                lpr = (La(ord, :) * (1 - 2 * Bm).') / 2;
+                            end
+                            [~, Xc, met, tg, m] = glsic(R(:, t), Pq, A, 4, Vv.th, 'post', lpr);
                             [Lo, m2] = glsic_llr(Pq.Qh * R(:, t), Pq, A, Bm, Xc, met, La(ord, :), 20);
                             Le = zeros(K, 2); Le(ord, :) = Lo; m = m + m2; nt = nt + sum(tg);
                     end
