@@ -5,6 +5,54 @@ was in the folder; everything here is a fresh NumPy re-implementation
 (`detectors.py`, `run_uncoded.py`), run on Spectre (22 cores) because the
 MATLAB R2021b license on Spectre has expired.
 
+
+## 0. Findings from the original 2011 MATLAB code (Drive folder 189zEz…)
+
+The upload contains detector/function files only (no top-level simulation script),
+so the exact SNR set-up and plotting scripts are not available. Files reviewed:
+MFSIC.m, MFSIC_detector.m, MFSIC_tent.m, MBMFSIC.m, init_MB.m, filter_mmse.m,
+shadow.m, supermut.m, MLrule.m, Slicer.m, sicQR.m, MFQR.m, SPIC_detector_ptp.m,
+Demod2D_MIMO.m, MAP.m, MAP_lim.m, MAP_lim_DynClip.m, Gau_para_Bayers.m.
+`run_orig.m` runs the original functions unmodified next to corrected versions on
+identical samples (`orig/` is kept outside git).
+
+### Bugs (confirmed by running the original code)
+1. **Stale candidate pool in MFSIC.m / MBMFSIC.m.** When layer j is unreliable,
+   `pool(j,:)` is set to the M candidates and is never overwritten with the selected
+   symbol `optm(j)`. At a later unreliable layer j' the ML selection
+   `MLrule(pool, y, CSI)` scores candidate c with row j = c-th candidate of layer j
+   instead of the decided symbol, while the cancellation `r` used the decided one.
+   Fix: `pool(j,:) = optm(j)` after the selection. Effect grows with the number of
+   unreliable layers per vector (overloaded / low SNR): K=6, 12 dB: 2.6e-2 → 1.5e-2.
+2. **MBMFSIC.m reads branch 1 for all branches**: `pool(i,:)=s_hat(i)` uses linear
+   indexing, i.e. `s_hat(i,1)`; must be `s_hat(i,l)`.
+3. **filter_mmse.m returns ZF, not MMSE**: `G = ((H'*H)\H')'` is active and the MMSE
+   line is commented out. ZF is singular for K > N_R (overloaded Fig. 2 points).
+   With these filters MB-MF-SIC is 3–11x worse than with MMSE (K=4..6, 12 dB), and
+   worse than single-branch MF-SIC, which contradicts the published Fig. 2. So the
+   paper was probably produced with an MMSE version; the uploaded file may be a later
+   edit. Worth checking.
+4. The commented MMSE line uses `nTx/10^(0.1*snr)` as noise variance — confirms the
+   total-power SNR normalisation found by calibration (sigma^2 ∝ K).
+
+### IDD-side observations
+5. SPIC_detector_ptp.m (iteration 1) calls `MFSIC_detector` (SAC commented out → MF on
+   every layer, d = 0.517 unused) and converts its *soft* outputs z (pre-MF) to LLRs:
+   the MF decisions are discarded; MF only helps through cancellation of later layers.
+6. LLR scaling uses `Demod2D(z, const, 1/(2*sigma^2))` — the channel noise variance —
+   not the post-filter V_k / sigma_eps^2 (Gau_para_Bayers.m computes those but is not
+   called here). The filter output is biased (gain g_k < 1), so the LLRs are mis-scaled.
+7. The commented PIC block uses `temp = 1 - s.^2` for the residual variance; for complex
+   symbols this must be `1 - abs(s).^2`. The soft-symbol block also hard-codes
+   `reshape(Le,8,250)`.
+8. MAP_lim.m (limited-candidate / list max-log) scales the metric by 1/(2σ²) and the
+   prior by L/2 and then halves both, giving d/(4σ²) − xL/4, whereas MAP.m and
+   MAP_lim_DynClip.m give d/σ² − xL/2: channel and prior terms are mis-weighted by
+   a factor 2 relative to each other (affects the list-SD curves in Fig. 6).
+9. MFQR.m is identical to sicQR.m (MF not implemented in the QR version).
+10. MFSIC.m returns z_h for one vector only (z_h(j) is not indexed by snapshot);
+    fine for nVec = 1 as used.
+
 ## 1. Problems found in the paper / algorithm
 
 ### 1a. SNR axis definition (Fig. 2, Fig. 3, SAC statistics)
