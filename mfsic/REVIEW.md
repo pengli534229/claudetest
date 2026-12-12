@@ -312,3 +312,24 @@ prior hard-decision vector joins the list. Without lp the algorithm is unchanged
 * Its cost falls across iterations (priors make the gate rarely trigger): ~K-best-16 level,
   below MMSE-PIC, ~5x below EP. Iteration 1 is the expensive one at low SNR.
 * Full S2 run with this variant queued on Spectre (glsic2\matlab, s2p.log).
+
+### Trigger cap — bounded worst case (commit 509bcc9, run_glsic_cap, ~300 errors per point)
+`glsic(..., cap)`: at most `cap` MF layers per vector (first unreliable layers win, later ones
+keep the SIC decision). Worst case in closed form (`glsic_wc`): MF on layers 1..cap; tight
+(attained with forced MF) and never exceeded in T5.
+
+| case, th = 0.01 | uncapped | cap 2 | cap 1 | cap 0 = SIC | worst case cap 2 vs uncapped |
+|---|---|---|---|---|---|
+| 8x8 16-QAM 16 dB | 1.65e-3 | 1.66e-3 | 2.21e-3 | 1.77e-2 | 9345 vs 24641 (7.7x vs 20x SIC) |
+| 8x8 16-QAM 20 dB | 1.13e-4 | 1.13e-4 | 1.33e-4 | 7.31e-3 | |
+| 8x8 QPSK 8 dB | 5.44e-3 | 5.50e-3 | 7.83e-3 | 1.96e-2 | 3553 vs 9761 (4.8x vs 13x SIC) |
+| 8x8 QPSK 12 dB | 1.76e-4 | 1.76e-4 | 2.80e-4 | 4.31e-3 | |
+| 4x4 QPSK 16 dB | 4.25e-5 | 4.25e-5 | 4.44e-5 | 1.64e-3 | 1073 vs 1617 |
+
+* **cap = 2 is free** (within Monte-Carlo error) in every case, and cuts the guaranteed worst
+  case 2.6–2.7x for K = 8; mean cost unchanged. Recommended default.
+* cap = 1 is nearly free at high SNR / th = 0.05, costs 1.2–1.6x BER at low SNR with th = 0.01.
+* Fraction of vectors that would exceed the cap is small: cap 2 -> <= 6 % (8x8 QPSK 8 dB),
+  < 1 % above the waterfall.
+* Hardware reading: fixed budget = SIC pass + 2 MF engines' worth of completions per vector;
+  the posterior gate decides where to spend them.
