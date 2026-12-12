@@ -48,7 +48,8 @@ for d = 1:nd
                 case 'sic'
                     [Lo, nm] = sic_soft(r, P, A, bits); Le = zeros(K, B); Le(ord, :) = Lo;
                 case 'ep'
-                    [Le, ~, nm] = det_ep(r, H, s2, A, bits, [], D.par.T, D.par.beta);
+                    eo = struct(); if isfield(D.par, 'opts'), eo = D.par.opts; end
+                    [Le, ~, nm] = det_ep(r, H, s2, A, bits, [], D.par.T, D.par.beta, 'real', eo);
                 case 'kbest'
                     [Lo, ~, nm] = det_kbest(r, P, A, bits, [], D.par.Kb, cfg.clip);
                     Le = zeros(K, B); Le(ord, :) = Lo;
