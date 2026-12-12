@@ -28,12 +28,21 @@ identical samples (`orig/` is kept outside git).
    indexing, i.e. `s_hat(i,1)`; must be `s_hat(i,l)`.
 3. **filter_mmse.m returns ZF, not MMSE**: `G = ((H'*H)\H')'` is active and the MMSE
    line is commented out. ZF is singular for K > N_R (overloaded Fig. 2 points).
-   With these filters MB-MF-SIC is 3–11x worse than with MMSE (K=4..6, 12 dB), and
+   With these filters MB-MF-SIC is 2.7–6.3x worse than with MMSE (K=4..6, 12 dB), and
    worse than single-branch MF-SIC, which contradicts the published Fig. 2. So the
    paper was probably produced with an MMSE version; the uploaded file may be a later
    edit. Worth checking.
 4. The commented MMSE line uses `nTx/10^(0.1*snr)` as noise variance — confirms the
    total-power SNR normalisation found by calibration (sigma^2 ∝ K).
+
+Measured (run_orig.m, 5e4 vectors/point, QPSK, N_R = 4, total-power SNR):
+
+| case | orig MFSIC.m | fixed MF-SIC | orig MBMFSIC (ZF) | orig MB + MMSE | fixed MB |
+|---|---|---|---|---|---|
+| K=4, 12 dB | 8.9e-4 | 7.7e-4 | 1.6e-3 | 5.9e-4 | 5.0e-4 |
+| K=4, 16 dB | 1.3e-4 | 1.3e-4 | 2.7e-4 | 3.5e-5 | 2.3e-5 |
+| K=5, 12 dB | 5.7e-3 | 4.0e-3 | 1.6e-2 | 2.9e-3 | 1.9e-3 |
+| K=6, 12 dB | 2.7e-2 | 1.5e-2 | 9.3e-2 | 1.5e-2 | 7.0e-3 |
 
 ### IDD-side observations
 5. SPIC_detector_ptp.m (iteration 1) calls `MFSIC_detector` (SAC commented out → MF on
