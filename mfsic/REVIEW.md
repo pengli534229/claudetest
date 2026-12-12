@@ -290,3 +290,25 @@ against EP, soft K-best and MMSE-PIC; letter first. Code: `matlab/glsic_prep.m`,
   (open design item).
 * S1 (NR LDPC, 8x8 16-QAM, rate 1/2) at -1 dB, rho = 0: FER EP 0.52, LMMSE 0.98, K-best and
   GL-SIC ~1.0 — EP leads at low SNR in single-pass coded detection; full grid pending.
+
+### Prior-aware GL-SIC for IDD (commit f0b2e85 + smoke, 8 frames per point — indicative only)
+`glsic(..., lp)`: per-layer slicing, gate and candidate ranking use the posterior
+-|z/g - a|^2/((1-g)/g) + lp(k,a); candidates selected by channel metric + prior term; the
+prior hard-decision vector joins the list. Without lp the algorithm is unchanged
+(glsic_check, 2e4 vectors x 18 configurations: identical decisions/gates, LLRs 6.6e-14).
+
+| -3 dB, BER it1 / it2 / it4 (FER it4) | mults/vector it1 -> it4 |
+|---|---|
+| MMSE-PIC 4.1e-2 / 2.7e-3 / 9.7e-4 (0.109) | 3925 -> 3925 |
+| GL-SIC + PIC 1.8e-2 / 2.3e-3 / 8.8e-4 (0.094) | 7771 -> 3925 |
+| GL-SIC every iteration, channel-only list 1.8e-2 / 2.8e-2 / 4.2e-2 (0.812) | 7771 -> 7771 |
+| **GL-SIC every iteration, prior-aware list 1.8e-2 / 1.6e-3 / 7.8e-4 (0.078)** | 7771 -> 3647 |
+| EP T=3 1.5e-2 / 9.4e-4 / 7.8e-4 (0.078) | 19200 |
+| K-best 16 1.5e-2 / 9.7e-4 / 7.8e-4 (0.078) | 3616 |
+| single-user bound 7.5e-4 (0.078) | |
+
+* The prior-aware list removes the degradation and reaches the single-user bound by it4 at
+  -3 dB (by it2 at -2 / -1 dB), equal to EP and K-best.
+* Its cost falls across iterations (priors make the gate rarely trigger): ~K-best-16 level,
+  below MMSE-PIC, ~5x below EP. Iteration 1 is the expensive one at low SNR.
+* Full S2 run with this variant queued on Spectre (glsic2\matlab, s2p.log).
