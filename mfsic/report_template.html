@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MF-SIC re-simulation</title>
+<meta name="claude:search" content="A research notebook page re-simulating a 2011 multiple-feedback successive interference cancellation (MF-SIC) MIMO detector paper. It shows interactive log-scale bit-error-rate charts comparing the published curves with a fresh re-implementation, lists problems found in the algorithm and its SNR definition, tests a posterior-probability reliability test, and sketches an FPGA plan. Styled like a newspaper graphics desk.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--card:light-dark(#fff4f0,#261d19);--ink:light-dark(#1a1817,#f3ebe7);--mut:light-dark(#5b524e,#b5aaa4);--teal:light-dark(#0d7680,#4fb3bc);--claret:light-dark(#990f3d,#ef6f97);--grid:light-dark(#e8c9c0,#3b2e29);--line:light-dark(#cfaea5,#4a3a34)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em}
+main{max-width:1240px;margin:0 auto;padding:28px 16px 64px}
+h1{font-weight:800;font-size:clamp(30px,4.6vw,50px);line-height:1.05;margin:0 0 14px;max-width:24ch}
+h2{font-weight:800;font-size:clamp(22px,2.6vw,30px);line-height:1.12;margin:48px 0 8px;max-width:34ch}
+h3{font-size:17px;margin:0 0 4px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:18px;max-width:64ch}
+.nav{display:flex;gap:18px;padding:10px 0;margin:0 0 18px;border-bottom:1px solid var(--line);white-space:nowrap}
+.nav a{color:var(--teal);text-decoration:none;font-weight:600;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:2px;margin:22px 0 8px;background:var(--line);border:2px solid var(--line)}
+.kpi{background:var(--card);padding:14px 16px}
+.kpi b{display:block;font-size:30px;font-weight:800;line-height:1.1}
+.kpi span{font-size:13px;color:var(--mut)}
+.kpi.acc b{color:var(--claret)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:22px}
+figure{margin:14px 0 0;background:var(--card);padding:14px 14px 8px}
+figcaption{font-size:13px;color:var(--mut);margin-top:6px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:4px 0 6px}
+.leg i{display:inline-block;width:18px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:5px}
+.leg i.d{border-top-style:dashed}
+svg.ch{width:100%;height:330px;display:block;overflow:visible}
+svg text{fill:var(--mut);font-size:12px;font-family:inherit}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:4px;display:none;z-index:9;max-width:260px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+details{margin-top:6px;font-size:14px}summary{cursor:pointer;color:var(--teal);font-weight:600;min-height:32px}
+ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
+.tag{font-size:12px;font-weight:600;color:var(--claret)}
+.note{font-size:13px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}svg.ch{height:270px}}
+</style></head><body><main>
+<h1>MF-SIC still holds up; the SNR axis doesn't</h1>
+<p class="lede">A fresh NumPy re-implementation of the 2011 multiple-feedback SIC detector reproduces the published uncoded curves, but only when the noise is scaled by the number of users. That means the "Eb/N0" axis is really total SNR. A posterior-probability reliability test gets the same BER with 2–3× fewer multiple-feedback calls, and a QR-domain rewrite is bit-exact and ready for hardware.</p>
+<nav class="nav scroll"><a href="#repro">Reproduction</a><a href="#axis">SNR axis</a><a href="#sac">Reliability test</a><a href="#qam">16-QAM</a><a href="#issues">Issues</a><a href="#fpga">FPGA</a></nav>
+
+<div class="kpis">
+<div class="kpi"><b>{SIC4}</b><span>SIC, 4×4 QPSK, 12 dB (paper ≈ 5e-3)</span></div>
+<div class="kpi"><b>{MF4}</b><span>MF-SIC M=4 (paper ≈ 8e-4)</span></div>
+<div class="kpi"><b>{MB4}</b><span>MB-MF-SIC L=4</span></div>
+<div class="kpi"><b>{ML4}</b><span>ML (paper SD ≈ 5e-4)</span></div>
+<div class="kpi acc"><b>2–3×</b><span>fewer MF calls at equal BER with posterior test</span></div>
+</div>
+<p class="note">Fig. 2 and Fig. 3 reproductions: MATLAB R2021b on Spectre (per-symbol code in <code>mfsic/matlab</code>), total-power normalisation, ≥1000 bit errors per point where reachable. SAC trade-off and trigger statistics: NumPy implementation, cross-checked against MATLAB. "Paper" values are read off the published Fig. 2.</p>
+
+<h2 id="repro">Paper Fig. 2 reproduces: MF-SIC sits close to ML up to K = N</h2>
+<p>Uncoded QPSK, N<sub>R</sub> = 4 receive antennas, Eb/N0 = 12 dB on the paper's (total-power) definition. Same ordering (decreasing column norm) for every SIC variant. The FSB codebooks [1,2] and [1,2,3,5] are read as MATLAB <code>perms</code> rows reversed, so that pattern 1 is the plain order (an assumption).</p>
+<figure><div class="leg" id="l-users"></div><svg class="ch" id="users"></svg><figcaption>BER against number of users. K = 5–8 is overloaded (more users than antennas).</figcaption><details><summary>Data table</summary><div class="scroll" id="t-users"></div></details></figure>
+
+<h2 id="axis">The "Eb/N0 = 12 dB" axis drops each user's SNR by 10·log10 K</h2>
+<p>With per-user Eb/N0 (unit symbol energy per user), every curve is 6–10 dB better than published. Only σ² ∝ K matches the paper's levels, so Fig. 2 mixes two effects: more interference and less SNR per user. At K = 8 the hidden SNR loss is 9 dB. The overload penalty is overstated. Relabel the axis as total SNR or rerun per user.</p>
+<figure><div class="leg" id="l-axis"></div><svg class="ch" id="axis"></svg><figcaption>Solid: paper's definition (σ² = K / (log2 C · Eb/N0)). Dashed: per-user Eb/N0. Points with zero errors are omitted.</figcaption><details><summary>Data table</summary><div class="scroll" id="t-axis"></div></details></figure>
+
+<h2 id="sac">A posterior-probability shadow-area test needs far less MF work</h2>
+<p>The paper's shadow-area constraint (SAC) triggers MF when the biased MMSE output is more than d<sub>th</sub> from the nearest point. The new test triggers when 1 − max<sub>a</sub> P(a | z) &gt; θ, where z = u/g and the error variance is (1−g)/g. Sweeping each threshold traces BER against the share of layers that run MF. Lower-left is better.</p>
+<div class="two">
+<figure><h3>K = 4 users</h3><div class="leg" id="l-trade4"></div><svg class="ch" id="trade4"></svg><details><summary>Data table</summary><div class="scroll" id="t-trade4"></div></details></figure>
+<figure><h3>K = 6 users (overloaded)</h3><div class="leg" id="l-trade6"></div><svg class="ch" id="trade6"></svg><details><summary>Data table</summary><div class="scroll" id="t-trade6"></div></details></figure>
+</div>
+<p class="note">Odd result worth discussing: the paper's biased distance beats the unbiased one. The MMSE bias pulls low-SINR estimates toward the origin, which makes the test implicitly SINR-aware. The posterior test does this explicitly.</p>
+<h3 style="margin-top:22px">SAC trigger rates per layer, 4×4 QPSK, d<sub>th</sub> = 0.5 (%)</h3>
+<div class="scroll"><table><thead><tr><th>Eb/N0</th><th>Layer 1</th><th>Layer 2</th><th>Layer 3</th><th>Layer 4</th><th>Mean</th></tr></thead><tbody>
+<tr><td><b>Paper, "16 dB"</b></td><td>13.34</td><td>5.21</td><td>2.51</td><td>3.15</td><td>6.1</td></tr>
+<!--SAC--></tbody></table></div>
+<p class="note">The paper's per-layer statistic does not reproduce at 16 dB under either normalisation. Layers 2–4 match the 12 dB row.</p>
+
+<h2 id="qam">16-QAM (paper Fig. 3): the biased slicer costs real performance</h2>
+<p>4 users, 4 antennas. The paper slices the biased MMSE output. For QPSK that is harmless, but for 16-QAM it shrinks the outer points toward the inner ring. The same bias inflates the SAC distance, so at d<sub>th</sub> = 0.15 about 40–55% of layers run the MF search (11–13 dB). The "complexity comparable to SIC" claim does not hold for 16-QAM. The posterior test triggers on 14–28% of layers at similar or better BER.</p>
+<div class="two">
+<figure><h3>Paper configurations</h3><div class="leg" id="l-qam"></div><svg class="ch" id="qam"></svg><details><summary>Data table</summary><div class="scroll" id="t-qam"></div></details></figure>
+<figure><h3>Fixes</h3><div class="leg" id="l-qamfix"></div><svg class="ch" id="qamfix"></svg><details><summary>Data table</summary><div class="scroll" id="t-qamfix"></div></details></figure>
+</div>
+
+<h2 id="issues">Problems found in the paper</h2>
+<ol class="iss">
+<li><span class="tag">Results</span> The Eb/N0 definition is not stated. The published curves need σ² ∝ K (see above), and the 6.1% SAC statistic does not reproduce.</li>
+<li><span class="tag">Table I</span> Line 1 regularises with σ<sub>v</sub>² rather than σ<sub>v</sub>²/σ<sub>s</sub>². Under total-power normalisation σ<sub>s</sub>² = 1/K, so if the code scaled the symbols rather than the noise, the MMSE filter was wrong by a factor K.</li>
+<li><span class="tag">Table I</span> The inner loop should start at q = k+1. Line 8's left-hand side should be r̂<sub>q</sub><sup>m</sup>. Line 12 belongs inside the m-loop. Line 18 reuses k and an undefined n; it should be ř<sub>k+1</sub> = r − Σ<sub>j≤k</sub> h<sub>j</sub>ŝ<sub>j</sub>.</li>
+<li><span class="tag">Algorithm</span> The list must include Q(u<sub>k</sub>) itself. That is what makes the selection never worse than SIC; the paper should say so.</li>
+<li><span class="tag">Algorithm</span> Q(·) is applied to the biased MMSE output, which costs BER for 16-QAM (right-hand chart above).</li>
+<li><span class="tag">IDD</span> Eq. (15)–(16) use exp(−|u−s|²/σ<sub>v</sub>²). The Gaussian model of Eqs. (19)–(21) needs exp(−|u−V<sub>k</sub>a|²/σ<sub>ε</sub>²), so a literal implementation mis-scales the LLRs.</li>
+<li><span class="tag">IDD</span> The SC replica z = [u<sub>1</sub>…0…u<sub>K</sub>] uses filter outputs. Standard SC/MMSE uses soft symbols E[s] from the decoder LLRs.</li>
+<li><span class="tag">IDD</span> In iteration 1, user k's LLR comes from the pre-MF u<sub>k</sub>, so the MF work never reaches user k's own soft output. A max-log list LLR over the M candidate metrics would use it.</li>
+<li><span class="tag">Novelty</span> MF-SIC + SAC is a reliability-gated, per-layer generalisation of the B-Chase detector (Waters &amp; Barry, IEEE TSP 2008), which the paper does not cite. "list-SD" in Fig. 6 is never described.</li>
+</ol>
+
+<h2 id="fpga">FPGA: the QR-domain MF-SIC is bit-exact and avoids K matrix inversions</h2>
+<p>Replace K separate MMSE filters with one MMSE-extended QR, [H; σI]P = QR. Nulling becomes back-substitution, and the selection metric becomes ‖y − Rb‖² − σ²‖b‖², which equals ‖r − Hb‖² up to a constant. Each candidate then costs O(K²) multiply-adds. In simulation it matches the paper's MF-SIC bit for bit for QPSK and 16-QAM (4×4, 8–16 dB).</p>
+<div class="two">
+<div><h3>Architecture A: fixed complexity</h3><p>M candidate lanes always run on the first layer (B-Chase-like). Throughput and latency are deterministic, and the hardware is roughly M× SIC.</p></div>
+<div><h3>Architecture B: fast path + shared MF engine</h3><p>Every vector goes through a pipelined SIC. Layers flagged by the posterior test queue to one shared MF engine sized by the trigger rate; on overflow the SIC decision is kept. The lower trigger rate maps directly to area.</p></div>
+</div>
+<p>Toolchain on Spectre: Vivado / Vitis HLS 2020.2 and AMD tools 2025.2. Plan: generate fixed-point test vectors from the NumPy model, write the HLS C++ kernel, then C-sim, co-sim and resource/timing reports for both architectures.</p>
+</main><div class="tip" id="tip"></div>
+<script>
+{
+/*DATA*/
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches};
+const col=i=>(dark()?PALD:PAL)[i%8];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tip=document.getElementById("tip");
+const fmt=v=>v===0?"0":v.toExponential(2);
+function legend(id,c){document.getElementById("l-"+id).innerHTML=c.s.map(s=>`<span><i class="${s.dash?"d":""}" style="border-color:${col(s.c)}"></i>${esc(s.name)}</span>`).join("")}
+function table(id,c){const xs=[...new Set(c.s.flatMap(s=>s.pts.map(p=>p[0])))].sort((a,b)=>a-b);
+ if(c.logx){document.getElementById("t-"+id).innerHTML="<table><thead><tr><th>Series</th><th>MF %</th><th>BER</th><th>Errors</th></tr></thead><tbody>"+c.s.flatMap(s=>s.pts.map(p=>`<tr><td>${esc(s.name)}</td><td>${p[0].toFixed(2)}</td><td>${fmt(p[1])}</td><td>${p[2]}</td></tr>`)).join("")+"</tbody></table>";return}
+ document.getElementById("t-"+id).innerHTML="<table><thead><tr><th>Series</th>"+xs.map(x=>`<th>${x}</th>`).join("")+"</tr></thead><tbody>"+c.s.map(s=>"<tr><td>"+esc(s.name)+"</td>"+xs.map(x=>{const p=s.pts.find(q=>q[0]===x);return `<td>${p?fmt(p[1]):""}</td>`}).join("")+"</tr>").join("")+"</tbody></table>"}
+function draw(id){const c=CH[id],svg=document.getElementById(id),W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+ const m={l:52,r:12,t:10,b:42},pw=W-m.l-m.r,ph=H-m.t-m.b;
+ const all=c.s.flatMap(s=>s.pts.filter(p=>p[1]>0));if(!all.length)return;
+ const ly=v=>Math.log10(v),lx=v=>c.logx?Math.log10(v):v;
+ let y0=Math.floor(Math.min(...all.map(p=>ly(p[1])))),y1=Math.ceil(Math.max(...all.map(p=>ly(p[1]))));if(y0===y1)y0--;
+ const xv=all.map(p=>lx(p[0])),x0=Math.min(...xv),x1=Math.max(...xv);
+ const X=v=>m.l+(lx(v)-x0)/((x1-x0)||1)*pw,Y=v=>m.t+(y1-ly(v))/(y1-y0)*ph;
+ let g="";
+ for(let e=y0;e<=y1;e++){const y=Y(10**e);g+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${m.l-6}" y="${y+4}" text-anchor="end">1e${e}</text>`}
+ let xt;if(c.logx){xt=[];for(let e=Math.floor(x0);e<=Math.ceil(x1);e++)if(e>=x0-1e-9&&e<=x1+1e-9)xt.push(10**e);if(xt.length<2)xt=[10**x0,10**x1]}else xt=[...new Set(all.map(p=>p[0]))].sort((a,b)=>a-b);
+ xt.forEach(v=>{const x=X(v);g+=`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t+ph}" stroke="var(--grid)"/><text x="${x}" y="${m.t+ph+16}" text-anchor="middle">${c.logx?(+v.toPrecision(2)):v}</text>`});
+ g+=`<text x="${m.l+pw/2}" y="${H-6}" text-anchor="middle">${esc(c.x)}</text><text transform="translate(12 ${m.t+ph/2}) rotate(-90)" text-anchor="middle">${esc(c.y)}</text>`;
+ c.s.forEach(s=>{const p=s.pts.filter(q=>q[1]>0);if(!p.length)return;const cl=col(s.c);
+  g+=`<path d="${p.map((q,i)=>(i?"L":"M")+X(q[0]).toFixed(1)+" "+Y(q[1]).toFixed(1)).join("")}" fill="none" stroke="${cl}" stroke-width="2" ${s.dash?'stroke-dasharray="6 4"':""}/>`;
+  p.forEach(q=>g+=`<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4" fill="${cl}" stroke="var(--card)" stroke-width="2"/>`)});
+ g+=`<line id="x-${id}" y1="${m.t}" y2="${m.t+ph}" stroke="var(--mut)" stroke-dasharray="3 3" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/>`;
+ svg.innerHTML=g;
+ const xl=svg.querySelector("#x-"+id);
+ svg.onpointermove=ev=>{const r=svg.getBoundingClientRect(),mx=ev.clientX-r.left,my=ev.clientY-r.top;let best=null,bd=1e9;
+  c.s.forEach(s=>s.pts.forEach(q=>{if(q[1]<=0)return;const d=Math.hypot(X(q[0])-mx,Y(q[1])-my);if(d<bd){bd=d;best=[s,q]}}));
+  if(!best||bd>60){tip.style.display="none";xl.setAttribute("visibility","hidden");return}
+  const [s,q]=best;xl.setAttribute("x1",X(q[0]));xl.setAttribute("x2",X(q[0]));xl.setAttribute("visibility","visible");
+  tip.innerHTML=`<b>${esc(s.name)}</b><br>${esc(c.x.split(" (")[0])}: ${c.logx?q[0].toFixed(2):q[0]}<br>BER ${fmt(q[1])} (${q[2]} errors)`;
+  tip.style.display="block";tip.style.left=Math.min(ev.clientX+14,innerWidth-270)+"px";tip.style.top=(ev.clientY+14)+"px"};
+ svg.onpointerleave=()=>{tip.style.display="none";xl.setAttribute("visibility","hidden")}}
+Object.keys(CH).forEach(id=>{legend(id,CH[id]);table(id,CH[id]);const el=document.getElementById(id);const ro=new ResizeObserver(()=>draw(id));ro.observe(el)});
+const mo=new MutationObserver(()=>Object.keys(CH).forEach(draw));mo.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>Object.keys(CH).forEach(draw));
+}
+</script></body></html>
