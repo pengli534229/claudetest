@@ -340,19 +340,20 @@ x 8 codewords per point). Approximate Eb/N0 [dB] at FER = 1e-2 (interpolated):
 
 | detector | rho 0 | rho 0.5 | rho 0.7 | mean mults/vector (rho 0, 2 dB) |
 |---|---|---|---|---|
-| EP T=5 | 0.6 | 4.9 (**floor ~1e-3, rising with SNR**) | > 9 | 30.3k |
-| K-best 64 / 32 / 16 | 0.6 / 0.9 / 1.3 | 3.5 / 3.7 / 3.9 | 6.3 / 6.6 / 7.0 | 32.9k / 17.2k / 9.3k |
-| GL-SIC 0.05 | 1.8 | 5.2 | > 9 | 21.7k (max 30.3k) |
-| GL-SIC 0.05 cap 2 | 2.1 | 5.6 | > 9 | 14.7k (max 15.0k) |
-| LMMSE | 2.2 | 6.0 | > 9 | 0.8k |
+| EP T=5 | 0.6 | 4.9 (**floor ~1e-3, rising with SNR**) | **floor ~1e-2** (5.8e-3 at 10 dB, 0.7–1.1e-2 at 11–14 dB) | 30.3k |
+| K-best 64 / 32 / 16 | 0.6 / 0.9 / 1.3 | 3.5 / 3.7 / 3.9 | 6.3 / 6.5 / 7.2 | 32.9k / 17.2k / 9.3k |
+| GL-SIC 0.05 | 1.8 | 5.2 | 9.6 | 21.7k (max 30.3k) |
+| GL-SIC 0.05 cap 2 | 2.1 | 5.6 | 9.9 | 14.7k (max 15.0k) |
+| LMMSE | 2.2 | 6.0 | 10.5 | 0.8k |
 | MMSE-SIC (hard cancel.) | 5.3 | > 9 | > 9 | 1.1k |
 
-(rho 0.7 extension to 10–14 dB running: `run_bench_ext.cmd`. Preprocessing (QR / LMMSE
+(rho 0.7: 6–9 dB from the main run at 128 frames per point, 10–14 dB from `run_bench_ext.cmd`
+at 1504 frames per point. Preprocessing (QR / LMMSE
 inverse per RB) excluded for all but EP, whose per-vector inversions are included.)
-* GL-SIC is ~1.2–1.3 dB behind soft K-best 64 and 0.5 dB behind K-best 16, which costs
-  less. In the 16-QAM waterfall region most layers trigger, so the gate saves little; the cap
+* GL-SIC is ~1.2–1.3 dB behind soft K-best 64 (rho 0, 0.5) and ~3.3 dB at rho 0.7; K-best 16,
+  which costs less, beats it by 0.5 / 1.3 / 2.4 dB. GL-SIC stays ~0.4–0.9 dB ahead of LMMSE. In the 16-QAM waterfall region most layers trigger, so the gate saves little; the cap
   costs ~0.3–0.4 dB here (unlike the uncoded case).
-* **EP floor at rho = 0.5** (3.3e-4 at 6 dB -> 1.8e-3 at 9 dB): likely instability of this EP
+* **EP floor at rho = 0.5** (3.3e-4 at 6 dB -> 1.8e-3 at 9 dB) **and ~1e-2 at rho = 0.7**: likely instability of this EP
   implementation in correlated channels (damping / variance floor / negative-precision
   handling). Must be fixed or explained before EP is used as a published baseline.
 
@@ -372,7 +373,7 @@ inverse per RB) excluded for all but EP, whose per-vector inversions are include
   the it2 gap (2.0e-3 vs 3.0e-3 for GL-SIC + PIC) but K-best 16 is better in it1 and it2 at
   half the cost.
 
-### Go/no-go (provisional)
+### Go/no-go (all S1/S2 runs complete)
 **No-go for GL-SIC as a soft-output detector**: soft K-best dominates it in S1 and S2
 (better FER/BER at equal or lower cost). GL-SIC's demonstrated strength is hard-output /
 uncoded detection: near-ML BER at near-SIC mean cost with a bounded worst case (cap 2 free).
