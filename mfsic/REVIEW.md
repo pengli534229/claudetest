@@ -77,6 +77,47 @@ per-folder mapper/Slicer/shadow/supermut. No IDD driver is in this upload.
     ZF is also singular for the overloaded K > 4 points. So ZF was probably used for other
     curves/baselines, but the published MB curves look MMSE.
 
+
+### IDD drivers (Drive folder 1E__Uo…, 2010 SingleUser/MultiUser projects)
+Files reviewed: SingleUser/SICCC/System_demo.m + SPIC_detector.m + MFSIC_detector.m,
+SingleUser/PICCC/System_demo.m + PIC_detector.m, MultiUser/SICCC/untitled.m,
+ref_forming.m. These are 2010 point-to-point (4x4) precursors; the 2011 K = 8 driver used
+for Figs. 5–6 (with SPIC_detector_ptp, MB, LS channel estimation) is not in the upload.
+The decoder/demapper come from the Coded Modulation Library (ConvEncode, SisoDecode,
+Demod2D, Somap, Modulate_cml), which is not included.
+
+18. **Residual-interference variance sign error (PIC_detector.m, SPIC_detector.m, and the
+    commented block in SPIC_detector_ptp.m)**: `temp = 1 - s.^2` instead of
+    `1 - abs(s).^2`. The constellation is `exp(1i*2*pi*[0 1 2 3]/4)` = {1, j, -1, -j}, so
+    for a confidently known symbol at ±j the code gives variance 1 - (±j)^2 = **2**
+    (should be 0), and for intermediate soft symbols the "variance" is complex, making
+    Lambda non-Hermitian. Every soft-cancellation iteration (SC baseline in all
+    iterations, MF-SIC-SC from iteration 2) uses a wrong MMSE filter. Because both the
+    baseline and the proposed scheme share it, the relative comparison in Figs. 5–6 is
+    distorted in an unknown direction.
+19. **Noise variance vs. detector sigma**: noise is `sigma*(randn + 1i*randn)` (complex
+    variance 2*sigma^2), but MFSIC_detector / PIC_detector use `sigma^2` in the MMSE
+    filter (3 dB under-regularised).
+20. **LLR scale**: `Demod2D(z, const, 1/sigma)` scales by 1/sigma — neither 1/(2 sigma^2)
+    (channel) nor the post-filter V_k / sigma_eps^2. The error is SNR dependent:
+    1.4x over-confident at Eb/N0 = 0 dB, 2.2x under-confident at 10 dB (vs. 1/(2 sigma^2)).
+    The 2011 SPIC_detector_ptp.m changed this to 1/(2*sigma^2) (item 6).
+21. Iteration 1 of MF-SIC-SC converts the pre-MF soft outputs z to LLRs (MFSIC_detector
+    returns z, not the MF decisions) — same as item 5.
+22. In this MFSIC_detector version, `MLrule` / `z_h(j)=optm(j)` sit outside the
+    `if shadow` block: evaluated at every layer (harmless — row j is constant when
+    reliable — but wasted work, and it scores stale completion rows).
+23. Methodology: the information word `x` is generated once, outside the SNR and frame
+    loops (same codeword every frame); the channel is block fading with one H per
+    1000-bit codeword (quasi-static), so coded BER is outage dominated; `times = 1`
+    (SICCC) / `times = 2` (PICCC) iterations as configured; MultiUser/untitled.m runs
+    with `nTx = 1` (no multiuser interference) and d = 0.38; SICCC uses d = 0.517,
+    the paper d = 0.5.
+24. SNR convention here: `Es_N0 = Eb_N0 + 10log10(R) - 10log10(Nr)` with R = Rb*m*Nt,
+    i.e. Eb counted per receive antenna (array gain excluded) — different from the
+    uncoded convention (item 11). Figures mixing coded and uncoded results are on
+    different axes.
+
 ### IDD-side observations
 5. SPIC_detector_ptp.m (iteration 1) calls `MFSIC_detector` (SAC commented out → MF on
    every layer, d = 0.517 unused) and converts its *soft* outputs z (pre-MF) to LLRs:
