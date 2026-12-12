@@ -74,7 +74,7 @@ for K in (4, 6):
     ch[f"trade{K}"] = dict(
         x="Layers sent to MF (%)", y="BER", logy=True, logx=True,
         s=series(rows, ["distance, biased u (paper)", "distance, unbiased u", "posterior P(error) (new)"], "x",
-                 {"posterior P(error) (new)": dict(c=1)}))
+                 {"distance, unbiased u": dict(c=2), "posterior P(error) (new)": dict(c=1)}))
         # colour 1 = orange to separate new from paper
 
 sac_rows = [r for r in sac if r["label"].endswith("[total]")]

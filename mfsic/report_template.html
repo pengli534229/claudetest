@@ -42,8 +42,8 @@ ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
 @media(max-width:600px){table{font-size:13px}svg.ch{height:270px}}
 </style></head><body><main>
 <h1>MF-SIC still holds up; the SNR axis doesn't</h1>
-<p class="lede">A fresh NumPy re-implementation of the 2011 multiple-feedback SIC detector reproduces the published uncoded curves, but only when the noise is scaled by the number of users. That means the "Eb/N0" axis is really total SNR. A posterior-probability reliability test gets the same BER with 2–3× fewer multiple-feedback calls, and a QR-domain rewrite is bit-exact and ready for hardware.</p>
-<nav class="nav scroll"><a href="#repro">Reproduction</a><a href="#axis">SNR axis</a><a href="#sac">Reliability test</a><a href="#qam">16-QAM</a><a href="#issues">Issues</a><a href="#fpga">FPGA</a></nav>
+<p class="lede">A fresh MATLAB and NumPy re-implementation of the 2011 multiple-feedback SIC detector reproduces the published uncoded curves, but only when the noise is scaled by the number of users. That means the "Eb/N0" axis is really total SNR. A posterior-probability reliability test gets the same BER with 2–3× fewer multiple-feedback calls. A QR-domain rewrite is bit-exact. Reading the original 2009–2011 code turned up several bugs, the most serious in the IDD soft-cancellation step.</p>
+<nav class="nav scroll"><a href="#repro">Reproduction</a><a href="#s-axis">SNR axis</a><a href="#sac">Reliability test</a><a href="#s-qam">16-QAM</a><a href="#issues">Paper issues</a><a href="#code">Code bugs</a><a href="#fpga">FPGA</a></nav>
 
 <div class="kpis">
 <div class="kpi"><b>{SIC4}</b><span>SIC, 4×4 QPSK, 12 dB (paper ≈ 5e-3)</span></div>
@@ -54,11 +54,11 @@ ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
 </div>
 <p class="note">Fig. 2 and Fig. 3 reproductions: MATLAB R2021b on Spectre (per-symbol code in <code>mfsic/matlab</code>), total-power normalisation, ≥1000 bit errors per point where reachable. SAC trade-off and trigger statistics: NumPy implementation, cross-checked against MATLAB. "Paper" values are read off the published Fig. 2.</p>
 
-<h2 id="repro">Paper Fig. 2 reproduces: MF-SIC sits close to ML up to K = N</h2>
+<h2 id="repro">Paper Fig. 2 reproduces: MB-MF-SIC tracks ML up to K = 5, then falls behind</h2>
 <p>Uncoded QPSK, N<sub>R</sub> = 4 receive antennas, Eb/N0 = 12 dB on the paper's (total-power) definition. Same ordering (decreasing column norm) for every SIC variant. The FSB codebooks [1,2] and [1,2,3,5] are read as MATLAB <code>perms</code> rows reversed, so that pattern 1 is the plain order (an assumption).</p>
-<figure><div class="leg" id="l-users"></div><svg class="ch" id="users"></svg><figcaption>BER against number of users. K = 5–8 is overloaded (more users than antennas).</figcaption><details><summary>Data table</summary><div class="scroll" id="t-users"></div></details></figure>
+<figure><div class="leg" id="l-users"></div><svg class="ch" id="users"></svg><figcaption>BER against number of users. K = 5–8 is overloaded (more users than antennas). At K = 7–8, MB-MF-SIC L=4 is 1.5–1.7× worse than ML; with K = 4 the posterior test beats the paper's SAC at half the MF calls (2% vs 4% of layers).</figcaption><details><summary>Data table</summary><div class="scroll" id="t-users"></div></details></figure>
 
-<h2 id="axis">The "Eb/N0 = 12 dB" axis drops each user's SNR by 10·log10 K</h2>
+<h2 id="s-axis">The "Eb/N0 = 12 dB" axis drops each user's SNR by 10·log10 K</h2>
 <p>With per-user Eb/N0 (unit symbol energy per user), every curve is 6–10 dB better than published. Only σ² ∝ K matches the paper's levels, so Fig. 2 mixes two effects: more interference and less SNR per user. At K = 8 the hidden SNR loss is 9 dB. The overload penalty is overstated. Relabel the axis as total SNR or rerun per user.</p>
 <figure><div class="leg" id="l-axis"></div><svg class="ch" id="axis"></svg><figcaption>Solid: paper's definition (σ² = K / (log2 C · Eb/N0)). Dashed: per-user Eb/N0. Points with zero errors are omitted.</figcaption><details><summary>Data table</summary><div class="scroll" id="t-axis"></div></details></figure>
 
@@ -75,8 +75,8 @@ ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
 <!--SAC--></tbody></table></div>
 <p class="note">The paper's per-layer statistic does not reproduce at 16 dB under either normalisation. Layers 2–4 match the 12 dB row.</p>
 
-<h2 id="qam">16-QAM (paper Fig. 3): the biased slicer costs real performance</h2>
-<p>4 users, 4 antennas. The paper slices the biased MMSE output. For QPSK that is harmless, but for 16-QAM it shrinks the outer points toward the inner ring. The same bias inflates the SAC distance, so at d<sub>th</sub> = 0.15 about 40–55% of layers run the MF search (11–13 dB). The "complexity comparable to SIC" claim does not hold for 16-QAM. The posterior test triggers on 14–28% of layers at similar or better BER.</p>
+<h2 id="s-qam">16-QAM (paper Fig. 3): the biased slicer costs real performance</h2>
+<p>4 users, 4 antennas. The paper slices the biased MMSE output. For QPSK that is harmless, but for 16-QAM it shrinks the outer points toward the inner ring. The same bias inflates the SAC distance, so at d<sub>th</sub> = 0.15, 42% (13 dB) to 75% (5 dB) of layers run the MF search. The "complexity comparable to SIC" claim does not hold for 16-QAM. With the unbiased slicer, the posterior test triggers on 27% of layers at 11 dB and 14% at 13 dB, with the best MF-SIC BER at 13 dB (1.05e-2 vs 1.26e-2; ML 8.75e-3). It is not cheaper at low SNR (90% at 5 dB), where most layers really are unreliable. Each point has about 1000 bit errors, so differences under about 15% are within noise.</p>
 <div class="two">
 <figure><h3>Paper configurations</h3><div class="leg" id="l-qam"></div><svg class="ch" id="qam"></svg><details><summary>Data table</summary><div class="scroll" id="t-qam"></div></details></figure>
 <figure><h3>Fixes</h3><div class="leg" id="l-qamfix"></div><svg class="ch" id="qamfix"></svg><details><summary>Data table</summary><div class="scroll" id="t-qamfix"></div></details></figure>
@@ -93,6 +93,24 @@ ol.iss{padding-left:22px;max-width:78ch}ol.iss li{margin-bottom:10px}
 <li><span class="tag">IDD</span> The SC replica z = [u<sub>1</sub>…0…u<sub>K</sub>] uses filter outputs. Standard SC/MMSE uses soft symbols E[s] from the decoder LLRs.</li>
 <li><span class="tag">IDD</span> In iteration 1, user k's LLR comes from the pre-MF u<sub>k</sub>, so the MF work never reaches user k's own soft output. A max-log list LLR over the M candidate metrics would use it.</li>
 <li><span class="tag">Novelty</span> MF-SIC + SAC is a reliability-gated, per-layer generalisation of the B-Chase detector (Waters &amp; Barry, IEEE TSP 2008), which the paper does not cite. "list-SD" in Fig. 6 is never described.</li>
+</ol>
+
+<h2 id="code">Bugs in the original 2009–2011 MATLAB code</h2>
+<p>Measured with the original <code>MFSIC.m</code> / <code>MBMFSIC.m</code> against corrected versions (4×4 QPSK, 5×10<sup>4</sup> vectors per point). The IDD items were found by reading the code; they are not yet measured.</p>
+<div class="scroll"><table><thead><tr><th>Case</th><th>Original MF-SIC</th><th>Fixed MF-SIC</th><th>Original MB (ZF filter)</th><th>Original MB + MMSE</th><th>Fixed MB</th></tr></thead><tbody>
+<tr><td>K=4, 12 dB</td><td>8.9e-4</td><td>7.7e-4</td><td>1.6e-3</td><td>5.9e-4</td><td>5.0e-4</td></tr>
+<tr><td>K=4, 16 dB</td><td>1.3e-4</td><td>1.3e-4</td><td>2.7e-4</td><td>3.5e-5</td><td>2.3e-5</td></tr>
+<tr><td>K=5, 12 dB</td><td>5.7e-3</td><td>4.0e-3</td><td>1.6e-2</td><td>2.9e-3</td><td>1.9e-3</td></tr>
+<tr><td>K=6, 12 dB</td><td>2.7e-2</td><td>1.5e-2</td><td>9.3e-2</td><td>1.5e-2</td><td>7.0e-3</td></tr>
+</tbody></table></div>
+<ol class="iss">
+<li><span class="tag">MF-SIC, all versions 2009–2011</span> Stale candidate pool: after an MF decision, that layer's row in the pool is not reset to the chosen symbol, so later MF searches complete candidates from an outdated history. Up to 1.8× BER at K = 6.</li>
+<li><span class="tag">MB-MF-SIC</span> <code>pool(i,:)=s_hat(i)</code> linear-indexes branch 1 instead of <code>s_hat(i,l)</code>, mixing branches.</li>
+<li><span class="tag">MB-MF-SIC</span> <code>filter_mmse.m</code> computes a ZF filter (the MMSE line is commented out). The published MB curve matches the MMSE version, so the paper probably used MMSE, but the uploaded file is ZF.</li>
+<li><span class="tag">IDD, most serious</span> Soft-cancellation residual variance <code>1 - s.^2</code> instead of <code>1 - abs(s).^2</code>. With constellation {1, j, −1, −j}, a known symbol at ±j gets variance 2 instead of 0. This affects both the SC baseline and MF-SIC-SC from iteration 2.</li>
+<li><span class="tag">IDD</span> The noise has variance 2σ² but the filters use σ², and the LLR scale is 1/σ (2010) or 1/(2σ²) (2011) instead of V<sub>k</sub>/σ<sub>ε</sub>².</li>
+<li><span class="tag">IDD</span> First-iteration LLRs come from the pre-MF filter outputs, so the MF decisions reach the decoder only through cancellation.</li>
+<li><span class="tag">Method</span> Quasi-static channels (one H per 200–1000 symbol vectors) and a fixed information word in the IDD driver; coded and uncoded scripts use different Eb/N0 conventions.</li>
 </ol>
 
 <h2 id="fpga">FPGA: the QR-domain MF-SIC is bit-exact and avoids K matrix inversions</h2>
