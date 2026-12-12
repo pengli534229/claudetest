@@ -245,3 +245,48 @@ frames per point (results_idd.json).
   iteration 2. This is where MF-SIC's candidate work pays off in a coded system.
 * Axis: the paper's single-user curve hits 1e-5 near 14 dB vs 0.5 dB here (~13 dB offset);
   not explained by the 2010 SNR formula, so the published coded axis cannot be mapped.
+
+## 5. GL-SIC (gated list SIC) and benchmarks — Phase 1/2 (branch glsic-phase1, 2026-12-12)
+Plan: posterior gate + QR-domain MF-SIC + list LLRs as one detector (GL-SIC), benchmarked
+against EP, soft K-best and MMSE-PIC; letter first. Code: `matlab/glsic_prep.m`, `glsic.m`,
+`glsic_llr.m`, `det_ep.m`, `det_kbest.m`, `demap_gen.m`; drivers `run_glsic_uncoded.m` (S3),
+`run_bench.m` + `ldpc_frame.m` (S1, NR LDPC), `run_idd_s2.m` + `idd_frame_s2.m` (S2).
+
+### Verification
+* `glsic_check` (1e5 vectors per configuration, 18 configurations, QPSK/16-QAM, 4x4/8x8):
+  QR-domain z and g equal the MMSE-SIC filter quantities (5e-15); decisions and gate flags
+  identical to `mfsic_core(...,'post')` on every vector; metric identity
+  ||r-Hx||^2 = ||y-Lx||^2 - s2||x||^2 + c exact (6.6e-14); M-QAM list LLRs reproduce the
+  QPSK `idd_iter1 'list'` LLRs (7.3e-14). g_k = 1 - s2/L_kk^2 comes free with the QR.
+* `bench_check`: EP (complex form, T = 0) == MMSE-PIC `idd_sc` with priors (3.5e-13);
+  real form == complex form at T = 0 without priors (1.5e-13); K-best with a full list ==
+  brute-force max-log APP with priors, 4x4 QPSK and 3x3 16-QAM (1.6e-12, 5.1e-13).
+
+### Uncoded (S3, total-power SNR, 3e5 vectors / 300 errors per point; high-SNR points have few errors)
+| case | SIC | paper gate | GL-SIC 0.05 | GL-SIC 0.01 | MF always | ML |
+|---|---|---|---|---|---|---|
+| 4x4 QPSK 16 dB | 1.6e-3 | 1.1e-4 (1.0 %) | 1.0e-4 (0.4 %) | 3.3e-5 (0.8 %) | 2.6e-5 | 2.0e-5 |
+| 8x8 QPSK 12 dB | 5.0e-3 | 3.4e-4 (3.4 %) | 4.7e-4 (1.0 %) | 1.9e-4 (1.8 %) | 2.9e-4 | — |
+| 8x8 16-QAM 20 dB | 7.7e-3 | 4.5e-4 (7.0 %) | 4.7e-4 (1.5 %) | 1.4e-4 (2.3 %) | 3.0e-4 | — |
+(percent = layers that trigger MF.)
+* The posterior gate reaches the paper gate's BER with 2–5x fewer MF calls, or 3x lower BER at
+  equal calls. Mean cost stays within 5–60 % of plain SIC above the waterfall (8x8 16-QAM 20 dB:
+  1970 vs 1217 real mults per vector), but the worst case is 4–20x SIC (up to 24.6k) — the
+  hardware argument needs a bounded variant (cap on triggered layers per vector).
+* **Gating also helps performance**: "MF always" (th = 0) is worse than th = 0.01 at mid SNR
+  (8x8 16-QAM 16 dB: 2.1e-3 vs 1.3e-3): MF on reliable layers can replace a correct decision
+  through the greedy-completion metric.
+* Diversity: GL-SIC stays above ML at high SNR (4x4 QPSK 20 dB: 1.4e-5 vs 8e-7).
+* EP (real-valued form, as in the reference; complex-circular form is worse) is far from ML in
+  small square uncoded systems: 4x4 QPSK 16 dB EP 1.4–2.0e-4 for T = 5..20 and damping 0.5..0.95,
+  GL-SIC 0.05 9.4e-5, K-best 16 = ML 1.9e-5.
+
+### Coded — first observations (runs in progress)
+* S2 smoke (paper IDD set-up, -1 dB, 4 frames): iteration-1 BER K-best16 1.1e-3, GL-SIC 1.3e-3,
+  EP 1.5e-3, paper-gate list 1.6e-3, MMSE-PIC 1.8e-2; all at the single-user bound by it2.
+* **GL-SIC in every IDD iteration degrades** (1.3e-3 -> 6e-3): its list ignores the decoder
+  priors, so the prior-consistent vector is often missing and max-log LLRs become confidently
+  wrong. Use GL-SIC in iteration 1 + MMSE-PIC after, or make candidate generation prior-aware
+  (open design item).
+* S1 (NR LDPC, 8x8 16-QAM, rate 1/2) at -1 dB, rho = 0: FER EP 0.52, LMMSE 0.98, K-best and
+  GL-SIC ~1.0 — EP leads at low SNR in single-pass coded detection; full grid pending.
