@@ -6,6 +6,7 @@ function out = idd_frame_s2(rs, s2, NI, V)
 %   'sc'     MMSE-PIC soft cancellation (idd_sc)        'list'   paper-gate MF-SIC list LLRs
 %   'glsic'  GL-SIC list LLRs (posterior gate .th, M=4; priors only enter the LLRs)
 %   'glsicp' GL-SIC with prior-aware candidate generation (glsic.m lp) when priors exist
+%   optional .cap: max MF layers per vector for the GL-SIC front ends (NaN/absent = none)
 %   'ep'     EP (real form, .T iterations, a-priori input)
 %   'kbest'  soft K-best (.Kb survivors, a-priori input)     'su' single-user bound
 K = 8; N = 8; Tinfo = 498; tr = poly2trellis(3, [7 5]);
@@ -62,7 +63,8 @@ out = struct('err', err, 'fe', fe, 'trig', trig, 'mul', mul);
                             if strcmp(d, 'glsicp') && any(La(:))
                                 lpr = (La(ord, :) * (1 - 2 * Bm).') / 2;
                             end
-                            [~, Xc, met, tg, m] = glsic(R(:, t), Pq, A, 4, Vv.th, 'post', lpr);
+                            cp = inf; if isfield(Vv, 'cap') && ~isnan(Vv.cap), cp = Vv.cap; end
+                            [~, Xc, met, tg, m] = glsic(R(:, t), Pq, A, 4, Vv.th, 'post', lpr, cp);
                             [Lo, m2] = glsic_llr(Pq.Qh * R(:, t), Pq, A, Bm, Xc, met, La(ord, :), 20);
                             Le = zeros(K, 2); Le(ord, :) = Lo; m = m + m2; nt = nt + sum(tg);
                     end

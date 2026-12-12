@@ -9,6 +9,7 @@ function out = ldpc_frame(rs, cfg, dets)
 %  frame.  LLRs L = log P(0)/P(1) into nrLDPCDecode (belief propagation, cfg.maxit).
 % cfg: K, N, mod, Zc, E, s2, rho, coh, maxit, clip
 % dets: struct array (name, type, par) - types lmmse | sic | ep | kbest | glsic
+%       (glsic par: M, th, optional cap = max MF layers per vector)
 % out: err, fe (per detector), nmul histogram (bin 50), nmul sum/max, mf triggers
 K = cfg.K; N = cfg.N; [A, bits] = mf_const(cfg.mod); Ca = numel(A); B = log2(Ca);
 Kinfo = 10 * cfg.Zc; E = cfg.E; T = E / B; s2 = cfg.s2;
@@ -52,7 +53,8 @@ for d = 1:nd
                     [Lo, ~, nm] = det_kbest(r, P, A, bits, [], D.par.Kb, cfg.clip);
                     Le = zeros(K, B); Le(ord, :) = Lo;
                 case 'glsic'
-                    [~, Xc, met, tr, nm] = glsic(r, P, A, D.par.M, D.par.th, 'post');
+                    cp = inf; if isfield(D.par, 'cap'), cp = D.par.cap; end
+                    [~, Xc, met, tr, nm] = glsic(r, P, A, D.par.M, D.par.th, 'post', [], cp);
                     [Lo, nm2] = glsic_llr(P.Qh * r, P, A, bits, Xc, met, [], cfg.clip);
                     Le = zeros(K, B); Le(ord, :) = Lo; nm = nm + nm2; trig(d) = trig(d) + sum(tr);
             end

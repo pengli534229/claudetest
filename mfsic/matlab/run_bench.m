@@ -1,7 +1,7 @@
 % Scenario S1: single-pass coded benchmark, NR LDPC (BG2, rate 1/2), 8x8 16-QAM.
 % Eb/N0 per user per receive antenna (no array gain), unit-energy symbols:
 %   s2 = 1 / (Rc * log2(C) * Eb/N0),  Rc = Kinfo / E.
-% env: MF_WORKERS (16), BN_EBN0 (MATLAB expr), BN_RHO (0), BN_FMIN (100), BN_FMAX (4000),
+% env: MF_WORKERS (16), BN_EBN0 (MATLAB expr), BN_RHO (0), BN_FMIN (100), BN_FMAX (4000), BN_DETS,
 %      BN_MINFE (100, frame errors of the reference detector, GL-SIC 0.05), BN_COH (12),
 %      BN_TAG (output name suffix)
 ge = @(n) str2double(getenv(n));
@@ -24,8 +24,17 @@ dets = [mk('LMMSE', 'lmmse', struct()), ...
         mk('K-best 64', 'kbest', struct('Kb', 64)), ...
         mk('GL-SIC 0.2', 'glsic', struct('M', 8, 'th', 0.2)), ...
         mk('GL-SIC 0.05', 'glsic', struct('M', 8, 'th', 0.05)), ...
-        mk('GL-SIC 0.01', 'glsic', struct('M', 8, 'th', 0.01))];
+        mk('GL-SIC 0.01', 'glsic', struct('M', 8, 'th', 0.01)), ...
+        mk('GL-SIC 0.05 cap2', 'glsic', struct('M', 8, 'th', 0.05, 'cap', 2)), ...
+        mk('GL-SIC 0.01 cap2', 'glsic', struct('M', 8, 'th', 0.01, 'cap', 2))];
+% BN_DETS: optional ';'-separated subset of detector names.  Frames depend only on the
+% seeds and the worker layout (MF_WORKERS, FPB), not on the detector set, so a subset run
+% with the same workers reproduces the frames of the full run; keep 'GL-SIC 0.05' in the
+% subset so the stopping rule is the same as well.
+sel = getenv('BN_DETS');
+if ~isempty(sel), dets = dets(ismember({dets.name}, strtrim(strsplit(sel, ';')))); end
 iref = find(strcmp({dets.name}, 'GL-SIC 0.05'));
+if isempty(iref), iref = 1; end
 nd = numel(dets); Rc = 10 * cfg.Zc / cfg.E; bps = 4;
 p = gcp('nocreate'); if isempty(p), parpool('local', nw); end
 rows = struct('ebn0', {}, 'rho', {}, 'det', {}, 'ber', {}, 'nerr', {}, 'fer', {}, 'nfe', {}, 'frames', {}, ...
