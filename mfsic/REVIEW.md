@@ -340,7 +340,8 @@ x 8 codewords per point). Approximate Eb/N0 [dB] at FER = 1e-2 (interpolated):
 
 | detector | rho 0 | rho 0.5 | rho 0.7 | mean mults/vector (rho 0, 2 dB) |
 |---|---|---|---|---|
-| EP T=5 | 0.6 | 4.9 (**floor ~1e-3, rising with SNR**) | **floor ~1e-2** (5.8e-3 at 10 dB, 0.7–1.1e-2 at 11–14 dB) | 30.3k |
+| EP T=5, LLR clip 8 (fixed baseline) | 0.5 | 4.05 | 8.3 | 30.3k |
+| EP T=5, LLR clip 50 (original) | 0.6 | 4.9 (**floor ~1e-3, rising with SNR**) | **floor ~1e-2** (5.8e-3 at 10 dB, 0.7–1.1e-2 at 11–14 dB) | 30.3k |
 | K-best 64 / 32 / 16 | 0.6 / 0.9 / 1.3 | 3.5 / 3.7 / 3.9 | 6.3 / 6.5 / 7.2 | 32.9k / 17.2k / 9.3k |
 | GL-SIC 0.05 | 1.8 | 5.2 | 9.6 | 21.7k (max 30.3k) |
 | GL-SIC 0.05 cap 2 | 2.1 | 5.6 | 9.9 | 14.7k (max 15.0k) |
@@ -403,3 +404,9 @@ IDD with the cap; (c) drop the soft-detector claim. Open: EP floor at rho = 0.5.
   for K-best and GL-SIC, so it is also the fair comparison. The original +-50 clip let a few
   confidently wrong bits defeat the decoder. Waterfall check (clip must not cost SNR at
   rho 0 / 0.5 / 0.7) running: `run_bench_epwf.cmd`.
+* **Waterfall check** (608 frames x 8 codewords per point): clip 8 costs nothing at rho 0
+  (FER 1.2e-3 vs 1.6e-3 at 1 dB) and helps in correlated channels — rho 0.5: 1.25e-2 vs 3.0e-2
+  at 4 dB; rho 0.7: 2.9e-2 vs 2.3e-1 at 8 dB, 0 vs 23 frame errors at 10 dB. FER = 1e-2 at
+  0.5 / 4.05 / 8.3 dB (rho 0 / 0.5 / 0.7) vs 0.6 / 4.2 / 9.6 dB unclipped. The fixed EP sits
+  between K-best 16 and K-best 64 at rho 0, and ~0.2 / 1.1 dB behind K-best 16 at rho 0.5 / 0.7.
+  Use clip 8 for EP in every further comparison; the conclusions on GL-SIC are unchanged.
