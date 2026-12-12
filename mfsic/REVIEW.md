@@ -380,3 +380,26 @@ uncoded detection: near-ML BER at near-SIC mean cost with a bounded worst case (
 Options for the letter: (a) reposition as a low-complexity hard-output detector benchmarked
 against K-best/FSD on BER vs mean and worst-case complexity; (b) narrow to QPSK/low-order
 IDD with the cap; (c) drop the soft-detector claim. Open: EP floor at rho = 0.5.
+
+### EP error floor in correlated channels — cause and fix (2026-12-12)
+* **Cause** (`ep_diag`): not numerical — no cavity variance ever goes non-positive, and the
+  guard / absolute variance floor change nothing. EP converges to an overconfident wrong
+  fixed point: a wrongly decided neighbour gets a near-hard site (Lambda up to 1e8) and is
+  cancelled as if known, so the cavity of x_k inherits false confidence -> extrinsic LLRs with
+  |L| >= 20 and the wrong sign (up to ~2 % of bits at rho 0.7, 14 dB; none at T = 0 / MMSE).
+  The LDPC decoder cannot recover confidently wrong bits -> FER floor rising with SNR.
+* **Coded test** (S1 set-up, 608 frames x 8 codewords per point, frame errors):
+
+| | rho 0.5: 7 / 8 / 9 dB | rho 0.7: 10 / 11 / 12 / 13 / 14 dB |
+|---|---|---|
+| EP T=5 (original, clip 50) | 3 / 9 / 13 | 23 / 37 / 56 / 54 / 32 |
+| EP T=5 vrel 0.1 | 0 / 1 / 4 | 4 / 3 / 9 / 10 / 10 |
+| EP T=5 vrel 0.3 | 0 / 0 / 0 | 0 / 0 / 0 / 1 / 1 |
+| EP T=2 | 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| **EP T=5, LLR clip 8** | **0 / 0 / 0** | **0 / 0 / 0 / 0 / 0** |
+| LMMSE | 1 / 0 / 0 | 175 / 18 / 0 / 0 / 0 |
+
+* **Fix: clip EP's output LLRs at +-8** (`det_ep` opts.clip = 8) — the same clip already used
+  for K-best and GL-SIC, so it is also the fair comparison. The original +-50 clip let a few
+  confidently wrong bits defeat the decoder. Waterfall check (clip must not cost SNR at
+  rho 0 / 0.5 / 0.7) running: `run_bench_epwf.cmd`.
