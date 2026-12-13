@@ -445,3 +445,37 @@ corrections to the 2011 paper (needs the co-authors); (2) the EP finding (confid
 LLRs in correlated channels, fixed by LLR clipping; literature check needed before any
 novelty claim); (3) the validated benchmark chain (NR LDPC, IDD, EP / K-best / FSD with
 exactness checks) for future work.
+
+### Literature check: EP overconfident LLRs in correlated channels + clipping (2026-12-13)
+Web search (IEEE Xplore full texts not accessible; the Cespedes et al. TCOM 2014 / ISIT 2014
+PDFs returned 403, so their LLR handling is unchecked).
+
+**Already known (cannot be claimed):**
+* EP degrades in correlated / ill-conditioned channels: Arai et al., arXiv 2509.23792 (2025,
+  OvEP — outliers in the denoiser input from correlated LMMSE outputs propagate as spurious
+  hard decisions; fix: overlapping-block EP); Luo et al., Entropy 27(10):1030, 2025 (transmit
+  correlation rho 0.5-0.8; fix: DFT precoding); plus Chen et al. (correlated-channel EP) cited
+  there. All uncoded, SER/BER only, no decoder LLRs.
+* Approximate / reduced-search detectors give overconfident LLRs that cause coded error floors,
+  fixed by LLR scaling or clipping: excited MCMC (arXiv 1707.03422), reduced-search enumeration
+  (arXiv 2603.05441, per-bit scaling), learned SIC (arXiv 2601.16586, clip at 2x 95th pct.),
+  max-log/SOVA turbo (Papke et al.; Vogt & Finger). GNN-EP turbo (Zhou et al., arXiv 2308.11335)
+  reports reliability overestimation and uses adaptive LLR scaling (for GEPNet, not plain EP).
+* LLR clipping itself is standard (Studer et al. JSAC 2008 / TIT 2010 soft-output sphere
+  decoding; fixed-point LLR saturation in every hardware receiver).
+* EP stabilisers in the literature: damping, minimum variance, negative-precision guard
+  (Cespedes 2014; Santos & Murillo-Fuentes 2018) — no LLR clip reported in what was readable.
+
+**Not found:** a paper showing a *coded FER floor of plain EP rising with SNR in correlated
+channels*, traced to confidently wrong extrinsic LLRs at an overconfident fixed point, and
+removed by LLR clipping (with damping / epsilon not helping and a relative variance floor
+helping partially).
+
+**Assessment:** a modest, probably new observation, but the remedy is standard practice and
+the ingredients are known. Not a stand-alone letter. Usable as (a) a remark/section in a
+benchmark or tutorial paper ("EP baselines must be LLR-clipped in correlated channels, or
+comparisons are biased" — e.g. the unclipped EP in our S1 was 1.3 dB worse at rho 0.7), or
+(b) a letter only if extended: principled clip/scaling from the EP cavity variance, LLR
+calibration (reliability diagrams / ECE) vs rho, 3GPP CDL channels, IDD, and a comparison with
+OvEP / DFT precoding. Before any claim: read Cespedes TCOM/ISIT 2014, Santos & Murillo-Fuentes
+2018 and Chen et al. in full (institutional access).
